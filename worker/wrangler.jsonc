@@ -11,7 +11,10 @@
       "/api/*",
       "/tiles/*",
       "/places/*",
-      "/minimap.webp"
+      "/minimap.webp",
+      "/bus_amd*",
+      "/metro_amd.json",
+      "/flights/*"
     ]
   },
   "d1_databases": [

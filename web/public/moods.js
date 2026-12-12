@@ -11,23 +11,23 @@
   document.body.appendChild(canvas);
   const ctx = canvas.getContext("2d");
 
-  const MOODS = ["day", "night", "uttarayan"];
+  const MOODS = ["auto", "day", "night", "uttarayan"];
   const MOOD_LABELS = {
-    en: { day: "Daylight", night: "Amdavad Night", uttarayan: "Uttarayan Kites" },
-    gu: { day: "દિવસ", night: "અમદાવાદ રાત્રિ", uttarayan: "ઉત્તરાયણ પતંગ" },
+    en: { auto: "Auto Live Sky", day: "Daylight", night: "Amdavad Night", uttarayan: "Uttarayan Kites" },
+    gu: { auto: "ઓટો લાઇવ આકાશ", day: "દિવસ", night: "અમદાવાદ રાત્રિ", uttarayan: "ઉત્તરાયણ પતંગ" },
   };
-  let mood = "day";
+  let mood = "auto";
   let raf = 0;
 
-  // Seeded Uttarayan patang kites across the Walled City & Riverfront
+  // Seeded Uttarayan patang kites across the 32K Walled City & Riverfront
   const KITE_COLORS = ["#e63946", "#f4a261", "#e9c46a", "#2a9d8f", "#457b9d", "#ff6b6b", "#9b5de5", "#00bbf9"];
-  const kites = Array.from({ length: 42 }, (_, i) => ({
-    x: 11200 + ((i * 791) % 3400) - 900,
-    y: 4400 + ((i * 523) % 2400),
-    vx: 14 + (i % 5) * 4,
+  const kites = Array.from({ length: 46 }, (_, i) => ({
+    x: 17600 + ((i * 1191) % 4400) - 900,
+    y: 7400 + ((i * 723) % 3400),
+    vx: 16 + (i % 5) * 4,
     vy: -6 + ((i % 7) - 3) * 2.5,
     phase: i * 0.7,
-    size: 7 + (i % 4) * 2,
+    size: 8 + (i % 4) * 2,
     col: KITE_COLORS[i % KITE_COLORS.length],
   }));
 
@@ -63,37 +63,14 @@
 
   function drawFrame(nowMs) {
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    if (mood === "day") {
+    if (mood !== "uttarayan") {
       raf = 0;
       return;
     }
     const t = nowMs / 1000;
     const zoom = app.v.viewport.getZoom(true);
 
-    if (mood === "night") {
-      // Subtle night vignette + glowing city hubs
-      const grad = ctx.createRadialGradient(innerWidth / 2, innerHeight / 2, innerWidth * 0.2, innerWidth / 2, innerHeight / 2, innerWidth * 0.78);
-      grad.addColorStop(0, "rgba(10, 14, 28, 0)");
-      grad.addColorStop(1, "rgba(8, 12, 24, 0.42)");
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, 0, innerWidth, innerHeight);
-
-      if (app.data) {
-        for (const [lon, lat, rBase, col] of NIGHT_LIGHTS) {
-          const [ix, iy] = app.ll2px(lon, lat);
-          const p = toScreen(ix, iy);
-          if (!p || p.x < -150 || p.x > innerWidth + 150 || p.y < -150 || p.y > innerHeight + 150) continue;
-          const r = Math.max(18, Math.min(180, rBase * Math.sqrt(zoom) * (0.94 + 0.06 * Math.sin(t * 2 + ix))));
-          const g = ctx.createRadialGradient(p.x, p.y, 2, p.x, p.y, r);
-          g.addColorStop(0, col);
-          g.addColorStop(1, "rgba(0,0,0,0)");
-          ctx.fillStyle = g;
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-    } else if (mood === "uttarayan") {
+    if (mood === "uttarayan") {
       for (const k of kites) {
         const kx = k.x + Math.sin(t * 0.7 + k.phase) * 90 + ((t * k.vx) % 1800) - 900;
         const ky = k.y + Math.cos(t * 0.9 + k.phase) * 45 + Math.sin(t * 0.35 + k.phase) * 60;
@@ -142,13 +119,17 @@
 
   function setMood(next) {
     mood = next;
-    document.body.classList.toggle("mood-night", mood === "night");
-    app.toolEls.mood.setAttribute("aria-pressed", String(mood !== "day"));
+    document.body.classList.remove("mood-night");
+    app.toolEls.mood.setAttribute("aria-pressed", String(mood !== "auto"));
+    const fl = window.icFlights;
+    if (fl && fl.setLightMode) {
+      fl.setLightMode(mood === "uttarayan" ? "day" : mood);
+    }
     const lbl = MOOD_LABELS[app.lang]?.[mood] || MOOD_LABELS.en[mood];
     app.toast(lbl);
-    if (mood !== "day" && !raf) {
+    if (mood === "uttarayan" && !raf) {
       raf = requestAnimationFrame(drawFrame);
-    } else if (mood === "day") {
+    } else if (mood !== "uttarayan") {
       cancelAnimationFrame(raf);
       raf = 0;
       ctx.clearRect(0, 0, innerWidth, innerHeight);

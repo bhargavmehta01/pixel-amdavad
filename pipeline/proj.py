@@ -19,10 +19,10 @@ from pyproj import Transformer
 # Vastrapur/SG Hwy (W) to Odhav/Naroda edge (E).
 DEFAULT_BBOX = (72.500, 22.982, 72.655, 23.112)  # (W, S, E, N)
 
-CANVAS_W = 20480
-CANVAS_H = 10240
-SCALE = 0.64        # px per ground metre
-HEIGHT_SCALE = 0.90  # px per vertical metre (~1.4 * SCALE)
+CANVAS_W = 32768
+CANVAS_H = 16384
+SCALE = 1.00        # px per ground metre
+HEIGHT_SCALE = 1.35  # px per vertical metre
 
 UTM = Transformer.from_crs("EPSG:4326", "EPSG:32643", always_xy=True)
 GEO = Transformer.from_crs("EPSG:32643", "EPSG:4326", always_xy=True)

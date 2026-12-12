@@ -1,10 +1,11 @@
-"""Render Pixel Amdavad dual isometric layers (amdavad_art + amdavad_plan) from OSM extracts.
+"""Render Pixel Amdavad 32768x16384 dual isometric layers (amdavad_art + amdavad_plan)
+by merging OpenStreetMap buildings + Overture Maps buildings via spatial STRtree deduplication.
 
 Outputs:
-  - ../out/amdavad_art.png   (20480 x 10240 RGB)
-  - ../out/amdavad_plan.png  (20480 x 10240 RGB)
+  - ../out/amdavad_art.png   (32768 x 16384 RGB)
+  - ../out/amdavad_plan.png  (32768 x 16384 RGB)
   - ../out/meta.json
-  - ../.cache/qa/*.png       (4 inspection crops for visual verification)
+  - ../.cache/qa/*_v2.png    (4 inspection crops for visual verification)
 """
 from __future__ import annotations
 
@@ -17,16 +18,20 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pyarrow.parquet as pq
+import shapely
 from PIL import Image
+from shapely.geometry import Polygon
+from shapely.strtree import STRtree
 
-from proj import DEFAULT_BBOX, UTM, compute_meta, en_to_px, ll_to_px, save_meta
+from proj import UTM, compute_meta, en_to_px, ll_to_px, save_meta
 
 ROOT = Path(__file__).resolve().parent.parent
 OSM_DIR = ROOT / ".cache" / "osm"
+OV_PATH = ROOT / ".cache" / "overture_buildings.parquet"
 OUT_DIR = ROOT / "out"
 QA_DIR = ROOT / ".cache" / "qa"
 
-# Walled City approximate polygon (lon, lat) for warm heritage district tinting
 WALLED_CITY_LONLAT = [
     (72.5765, 23.0255),
     (72.5788, 23.0345),
@@ -40,11 +45,9 @@ WALLED_CITY_LONLAT = [
 ]
 
 IIMA_BBOX = (72.529, 23.027, 72.543, 23.039)
-ASHRAM_ROAD_BBOX = (72.565, 23.018, 72.575, 23.052)
 
 
 def hex_bgr(s: str) -> tuple[int, int, int]:
-    """Convert #RRGGBB to OpenCV BGR tuple."""
     r, g, b = int(s[1:3], 16), int(s[3:5], 16), int(s[5:7], 16)
     return (b, g, r)
 
@@ -63,10 +66,8 @@ def wpick(rng: random.Random, items: list[tuple[str, float]]) -> tuple[int, int,
     return rng.choices(cols, wts, k=1)[0]
 
 
-# Palettes (BGR for OpenCV)
 GROUND_BASE = hex_bgr("#dfd7c6")
 WALLED_GROUND = hex_bgr("#d6c4aa")
-WATER_DEEP = hex_bgr("#4795b8")
 WATER_MID = hex_bgr("#57a6c9")
 WATER_SHALLOW = hex_bgr("#72bed9")
 WATER_EDGE = hex_bgr("#357491")
@@ -135,7 +136,6 @@ PATH_COL = hex_bgr("#d8caac")
 MARK_COL = hex_bgr("#eee7d5")
 BRIDGE_PARAPET = hex_bgr("#dcd5c7")
 
-# Building palettes
 OLD_CITY_WALLS = [("#f0dec4", 5), ("#e8c298", 5), ("#dc9a74", 4), ("#ca7858", 3), ("#e7cf98", 3), ("#d3e0cd", 2), ("#c8d9e6", 1)]
 OLD_CITY_ROOFS = [("#bd6b4b", 4), ("#b35e40", 3), ("#c8b79f", 3), ("#d39e74", 2), ("#a89d8e", 2)]
 WEST_WALLS = [("#f3ebdb", 6), ("#efe2c8", 4), ("#e5d6bd", 4), ("#d8e2d6", 2), ("#cddbe6", 2), ("#f0cdb9", 2)]
@@ -145,7 +145,6 @@ TOWER_ROOFS = [("#b2b7be", 4), ("#9ca3ac", 3), ("#c9cdd2", 3)]
 HERITAGE_SANDSTONE = (hex_bgr("#d8b67b"), hex_bgr("#e7ca94"))
 BRICK_IIMA = (hex_bgr("#b4583f"), hex_bgr("#c76b4f"))
 
-# Blueprint palette (BGR)
 BP_BG = hex_bgr("#101b27")
 BP_GRID = hex_bgr("#18293b")
 BP_WATER = hex_bgr("#16324a")
@@ -164,7 +163,7 @@ BP_GOLD_ROOF = hex_bgr("#f0c05a")
 BP_GOLD_LINE = hex_bgr("#ffe094")
 
 
-def project_ring_en(pts: list[list[float]]) -> tuple[np.ndarray, np.ndarray]:
+def project_ring_en(pts: list[list[float]] | np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     arr = np.asarray(pts, dtype=np.float64)
     e, n = UTM.transform(arr[:, 0], arr[:, 1])
     return e, n
@@ -188,18 +187,18 @@ def in_poly(lon: float, lat: float, poly: list[tuple[float, float]]) -> bool:
 
 
 def estimate_height(tags: dict, area_m2: float, in_walled: bool) -> float:
-    h_str = tags.get("height", "")
-    if h_str:
+    h_val = tags.get("height")
+    if h_val is not None and h_val != "":
         try:
-            val = float("".join(ch for ch in str(h_str) if ch.isdigit() or ch == "."))
-            if 2.0 <= val <= 160.0:
+            val = float(h_val) if isinstance(h_val, (int, float)) else float("".join(ch for ch in str(h_val) if ch.isdigit() or ch == "."))
+            if 2.0 <= val <= 180.0:
                 return val
         except ValueError:
             pass
-    lvl_str = tags.get("building:levels", "")
-    if lvl_str:
+    lvl_val = tags.get("building:levels") or tags.get("num_floors")
+    if lvl_val is not None and lvl_val != "":
         try:
-            lvls = float("".join(ch for ch in str(lvl_str) if ch.isdigit() or ch == "."))
+            lvls = float(lvl_val) if isinstance(lvl_val, (int, float)) else float("".join(ch for ch in str(lvl_val) if ch.isdigit() or ch == "."))
             if 1.0 <= lvls <= 45.0:
                 return lvls * 3.3 + 1.2
         except ValueError:
@@ -214,9 +213,9 @@ def estimate_height(tags: dict, area_m2: float, in_walled: bool) -> float:
     if btype in {"industrial", "warehouse", "manufacture"}:
         return 9.5
     if in_walled:
-        return 7.5 if area_m2 < 120 else 9.5
+        return 7.5 if area_m2 < 120 else 9.8
     if area_m2 > 1400:
-        return 14.0
+        return 14.5
     if area_m2 > 450:
         return 10.5
     return 7.2
@@ -228,9 +227,104 @@ def signed_area_2d(pts: np.ndarray) -> float:
     return float(np.sum(x * np.roll(y, -1) - np.roll(x, -1) * y))
 
 
-def draw_iso_building(
-    art: np.ndarray,
-    plan: np.ndarray,
+def load_merged_buildings(meta: dict) -> list[tuple]:
+    """Load OSM buildings and merge non-overlapping Overture Maps buildings via STRtree."""
+    osm_raw = json.load(open(OSM_DIR / "buildings.json"))
+    print(f"Loaded {len(osm_raw)} OSM buildings...")
+
+    osm_polys = []
+    merged = []
+
+    def add_bldg(bid, e, n, h, tags, in_w, lon, lat):
+        depth = float(np.mean(e) + np.mean(n))
+        merged.append((depth, bid, e, n, h, tags, in_w, lon, lat))
+
+    for b in osm_raw:
+        pts = b["pts"]
+        if len(pts) < 4:
+            continue
+        e, n = project_ring_en(pts)
+        area_m2 = 0.5 * abs(float(np.sum(e * np.roll(n, -1) - np.roll(e, -1) * n)))
+        if area_m2 < 10:
+            continue
+        cx_lon = sum(p[0] for p in pts[:-1]) / (len(pts) - 1)
+        cy_lat = sum(p[1] for p in pts[:-1]) / (len(pts) - 1)
+        in_w = in_poly(cx_lon, cy_lat, WALLED_CITY_LONLAT)
+        tags = b.get("tags", {})
+        h = estimate_height(tags, area_m2, in_w)
+        add_bldg(b["id"], e, n, h, tags, in_w, cx_lon, cy_lat)
+        try:
+            p_en = Polygon(np.column_stack([e, n]))
+            if not p_en.is_valid:
+                p_en = p_en.buffer(0)
+            if not p_en.is_empty:
+                osm_polys.append(p_en)
+        except Exception:
+            pass
+
+    if OV_PATH.exists():
+        print(f"Merging Overture Maps buildings from {OV_PATH}...")
+        tree = STRtree(osm_polys)
+        tbl = pq.read_table(OV_PATH, columns=["id", "height", "num_floors", "subtype", "class", "geometry"])
+        geoms = shapely.from_wkb(tbl["geometry"].to_pylist())
+        ov_ids = tbl["id"].to_pylist()
+        ov_h = tbl["height"].to_pylist()
+        ov_fl = tbl["num_floors"].to_pylist()
+        ov_sub = tbl["subtype"].to_pylist()
+        ov_cls = tbl["class"].to_pylist()
+
+        added_ov = 0
+        skipped_dup = 0
+        for i, geom in enumerate(geoms):
+            if geom is None or geom.is_empty:
+                continue
+            polys = list(geom.geoms) if geom.geom_type == "MultiPolygon" else ([geom] if geom.geom_type == "Polygon" else [])
+            for sub_idx, g in enumerate(polys):
+                coords = np.asarray(g.exterior.coords, dtype=np.float64)
+                if len(coords) < 4:
+                    continue
+                e, n = UTM.transform(coords[:, 0], coords[:, 1])
+                area_m2 = 0.5 * abs(float(np.sum(e * np.roll(n, -1) - np.roll(e, -1) * n)))
+                if area_m2 < 10:
+                    continue
+                p_en = Polygon(np.column_stack([e, n]))
+                if not p_en.is_valid:
+                    p_en = p_en.buffer(0)
+                if p_en.is_empty:
+                    continue
+                # Check spatial overlap against existing OSM buildings
+                hits = tree.query(p_en, predicate="intersects")
+                is_dup = False
+                for idx_h in hits:
+                    inter = p_en.intersection(osm_polys[idx_h]).area
+                    if inter > 0.25 * min(p_en.area, osm_polys[idx_h].area):
+                        is_dup = True
+                        break
+                if is_dup:
+                    skipped_dup += 1
+                    continue
+
+                cx_lon = float(np.mean(coords[:-1, 0]))
+                cy_lat = float(np.mean(coords[:-1, 1]))
+                in_w = in_poly(cx_lon, cy_lat, WALLED_CITY_LONLAT)
+                tags = {"building": ov_cls[i] or ov_sub[i] or "yes"}
+                if ov_h[i] is not None:
+                    tags["height"] = ov_h[i]
+                if ov_fl[i] is not None:
+                    tags["num_floors"] = ov_fl[i]
+                h = estimate_height(tags, area_m2, in_w)
+                add_bldg(f"ov_{ov_ids[i]}_{sub_idx}", e, n, h, tags, in_w, cx_lon, cy_lat)
+                added_ov += 1
+
+        print(f"Overture merge complete: +{added_ov} new buildings, {skipped_dup} OSM duplicates skipped -> {len(merged)} total!")
+
+    merged.sort(key=lambda x: x[0], reverse=True)
+    return merged
+
+
+def draw_iso_building_single(
+    img: np.ndarray,
+    is_plan: bool,
     meta: dict,
     e: np.ndarray,
     n: np.ndarray,
@@ -249,226 +343,201 @@ def draw_iso_building(
         return
 
     roof_px = en_ring_to_px(meta, e, n, h)
-    # Cast directional shadow on art layer
-    sh_e = e + 0.55 * h
-    sh_n = n - 0.32 * h
-    sh_px = np.round(en_ring_to_px(meta, sh_e, sh_n, 0.0)).astype(np.int32)
-    sx0, sy0 = max(0, int(sh_px[:, 0].min())), max(0, int(sh_px[:, 1].min()))
-    sx1, sy1 = min(w, int(sh_px[:, 0].max()) + 1), min(H_img, int(sh_px[:, 1].max()) + 1)
-    if sx1 > sx0 and sy1 > sy0:
-        mask = np.zeros((sy1 - sy0, sx1 - sx0), dtype=np.uint8)
-        cv2.fillPoly(mask, [sh_px - np.array([sx0, sy0], dtype=np.int32)], 255)
-        roi = art[sy0:sy1, sx0:sx1]
-        m = mask > 0
-        roi[m] = (roi[m].astype(np.float32) * np.array([0.78, 0.72, 0.69], dtype=np.float32)).astype(np.uint8)
 
-    # Ensure clockwise orientation in screen coords (area2 > 0)
+    if not is_plan:
+        sh_e = e + 0.55 * h
+        sh_n = n - 0.32 * h
+        sh_px = np.round(en_ring_to_px(meta, sh_e, sh_n, 0.0)).astype(np.int32)
+        sx0, sy0 = max(0, int(sh_px[:, 0].min())), max(0, int(sh_px[:, 1].min()))
+        sx1, sy1 = min(w, int(sh_px[:, 0].max()) + 1), min(H_img, int(sh_px[:, 1].max()) + 1)
+        if sx1 > sx0 and sy1 > sy0:
+            mask = np.zeros((sy1 - sy0, sx1 - sx0), dtype=np.uint8)
+            cv2.fillPoly(mask, [sh_px - np.array([sx0, sy0], dtype=np.int32)], 255)
+            roi = img[sy0:sy1, sx0:sx1]
+            m = mask > 0
+            roi[m] = (roi[m].astype(np.float32) * np.array([0.78, 0.72, 0.69], dtype=np.float32)).astype(np.uint8)
+
     if signed_area_2d(base_px) < 0:
         base_px = base_px[::-1]
         roof_px = roof_px[::-1]
 
-    wall_lit = shade_bgr(wall_col, 0.94)
-    wall_sh = shade_bgr(wall_col, 0.72)
-    outline = shade_bgr(wall_col, 0.42)
-
-    bp_wl = BP_GOLD_WALL_L if is_heritage else BP_WALL_L
-    bp_wr = BP_GOLD_WALL_R if is_heritage else BP_WALL_R
-    bp_rf = BP_GOLD_ROOF if is_heritage else BP_ROOF
-    bp_ln = BP_GOLD_LINE if is_heritage else BP_LINE
+    wall_lit = BP_GOLD_WALL_L if (is_plan and is_heritage) else (BP_WALL_L if is_plan else shade_bgr(wall_col, 0.94))
+    wall_sh = BP_GOLD_WALL_R if (is_plan and is_heritage) else (BP_WALL_R if is_plan else shade_bgr(wall_col, 0.72))
+    outline = BP_GOLD_LINE if (is_plan and is_heritage) else (BP_LINE if is_plan else shade_bgr(wall_col, 0.42))
+    rf_col = BP_GOLD_ROOF if (is_plan and is_heritage) else (BP_ROOF if is_plan else roof_col)
+    rf_line = outline if is_plan else shade_bgr(roof_col, 0.62)
 
     n_pts = len(base_px)
     b_int = np.round(base_px).astype(np.int32)
     r_int = np.round(roof_px).astype(np.int32)
+    wall_h = h * meta["height_scale"]
 
-    # Front-facing wall quads
     for i in range(n_pts - 1):
         x1, y1 = base_px[i]
         x2, y2 = base_px[i + 1]
         dx, dy = x2 - x1, y2 - y1
-        if -dx <= 0.15:  # back-facing (ny <= 0)
+        if -dx <= 0.15:
             continue
         quad = np.array([b_int[i], b_int[i + 1], r_int[i + 1], r_int[i]], dtype=np.int32)
         is_left = dy < 0
         wcol = wall_lit if is_left else wall_sh
-        cv2.fillPoly(art, [quad], wcol)
-        cv2.polylines(art, [quad], True, outline, 1, cv2.LINE_AA)
+        cv2.fillPoly(img, [quad], wcol)
+        cv2.polylines(img, [quad], True, outline, 1, cv2.LINE_AA)
 
-        cv2.fillPoly(plan, [quad], bp_wl if is_left else bp_wr)
-        cv2.polylines(plan, [quad], True, bp_ln, 1, cv2.LINE_AA)
+        if not is_plan and wall_h >= 10:
+            edge_len = math.hypot(dx, dy)
+            if edge_len >= 8:
+                floors = max(2, min(16, int(wall_h // 4.5)))
+                cols = max(1, min(12, int(edge_len // 5.5)))
+                win_col = hex_bgr("#b8d7eb") if is_tower else shade_bgr(wcol, 0.56)
+                for fl in range(1, floors):
+                    vf = fl / floors
+                    for cl in range(1, cols + 1):
+                        uf = (cl - 0.5) / cols
+                        wx = int(round((1 - uf) * x1 + uf * x2))
+                        wy = int(round((1 - uf) * y1 + uf * y2 - vf * wall_h))
+                        if 1 <= wx < w - 2 and 1 <= wy < H_img - 2:
+                            img[wy, wx] = win_col
+                            if wall_h > 18:
+                                img[wy, wx + 1] = win_col
 
-        # Window pixel grid on tall buildings
-        edge_len = math.hypot(dx, dy)
-        wall_h = h * meta["height_scale"]
-        if wall_h >= 9 and edge_len >= 8:
-            floors = max(2, min(14, int(wall_h // 4)))
-            cols = max(1, min(10, int(edge_len // 5)))
-            win_col = hex_bgr("#b8d7eb") if is_tower else shade_bgr(wcol, 0.56)
-            for fl in range(1, floors):
-                vf = fl / floors
-                for cl in range(1, cols + 1):
-                    uf = (cl - 0.5) / cols
-                    wx = int(round((1 - uf) * x1 + uf * x2))
-                    wy = int(round((1 - uf) * y1 + uf * y2 - vf * wall_h))
-                    if 1 <= wx < w - 1 and 1 <= wy < H_img - 1:
-                        art[wy, wx] = win_col
-                        if wall_h > 16:
-                            art[wy, wx + 1] = win_col
+    cv2.fillPoly(img, [r_int], rf_col)
+    cv2.polylines(img, [r_int], True, rf_line, 1, cv2.LINE_AA)
 
-    # Roof polygon
-    cv2.fillPoly(art, [r_int], roof_col)
-    cv2.polylines(art, [r_int], True, shade_bgr(roof_col, 0.62), 1, cv2.LINE_AA)
-
-    cv2.fillPoly(plan, [r_int], bp_rf)
-    cv2.polylines(plan, [r_int], True, bp_ln, 1, cv2.LINE_AA)
-
-    # Rooftop water tank / AC box detail on mid/large flat roofs
-    rw_px = maxx - minx
-    rh_px = maxy - miny
-    if rw_px >= 12 and rh_px >= 8 and rng.random() < 0.55:
-        rc = np.mean(r_int[:-1], axis=0).astype(np.int32)
-        bw, bh = max(2, int(min(5, rw_px * 0.16))), max(2, int(min(3, rh_px * 0.16)))
-        bx0, by0 = int(rc[0] - bw), int(rc[1] - bh)
-        if 2 <= bx0 < w - 10 and 2 <= by0 < H_img - 10:
-            box_pts = np.array([[bx0, by0], [bx0 + bw, by0], [bx0 + bw, by0 + bh], [bx0, by0 + bh]], dtype=np.int32)
-            cv2.fillPoly(art, [box_pts], shade_bgr(roof_col, 1.12))
-            cv2.polylines(art, [box_pts], True, shade_bgr(roof_col, 0.68), 1)
+    if not is_plan:
+        rw_px = maxx - minx
+        rh_px = maxy - miny
+        if rw_px >= 14 and rh_px >= 9 and rng.random() < 0.55:
+            rc = np.mean(r_int[:-1], axis=0).astype(np.int32)
+            bw, bh = max(2, int(min(6, rw_px * 0.16))), max(2, int(min(4, rh_px * 0.16)))
+            bx0, by0 = int(rc[0] - bw), int(rc[1] - bh)
+            if 2 <= bx0 < w - 12 and 2 <= by0 < H_img - 12:
+                box_pts = np.array([[bx0, by0], [bx0 + bw, by0], [bx0 + bw, by0 + bh], [bx0, by0 + bh]], dtype=np.int32)
+                cv2.fillPoly(img, [box_pts], shade_bgr(roof_col, 1.12))
+                cv2.polylines(img, [box_pts], True, shade_bgr(roof_col, 0.68), 1)
 
 
 def draw_tree(art: np.ndarray, px: int, py: int, rad: int, rng: random.Random):
     h_img, w_img = art.shape[:2]
     if px < rad + 4 or px >= w_img - rad - 4 or py < rad + 6 or py >= h_img - rad - 4:
         return
-    # Shadow
     cv2.ellipse(art, (px + max(2, rad // 2), py + 1), (rad, max(2, rad // 2)), 0, 0, 360, hex_bgr("#7a8a63"), -1)
-    # Canopy base
     c_dark = rng.choice([hex_bgr("#477537"), hex_bgr("#528240"), hex_bgr("#3e6a30")])
     c_lit = rng.choice([hex_bgr("#73ad54"), hex_bgr("#82bd60"), hex_bgr("#6ba14b")])
     cv2.circle(art, (px, py - max(2, rad // 2)), rad, c_dark, -1)
     cv2.circle(art, (px - max(1, rad // 3), py - max(2, rad // 2) - max(1, rad // 3)), max(1, int(rad * 0.72)), c_lit, -1)
 
 
-def draw_landmarks(art: np.ndarray, plan: np.ndarray, meta: dict):
-    """Draw unmistakable hand-crafted isometric pixel-art landmarks at exact geo coordinates."""
-
-    # 1. Atal Foot Overbridge (colorful triangular/diamond truss spanning Sabarmati)
-    p1 = ll_to_px(meta, 72.5734, 23.0158, 4.0)
-    p2 = ll_to_px(meta, 72.5770, 23.0152, 4.0)
+def draw_landmarks(img: np.ndarray, is_plan: bool, meta: dict):
+    # 1. Atal Foot Overbridge
     p1b = ll_to_px(meta, 72.5734, 23.0158, 0.0)
     p2b = ll_to_px(meta, 72.5770, 23.0152, 0.0)
-    steps = 16
+    steps = 18
     kite_cols = [hex_bgr("#e63946"), hex_bgr("#f4a261"), hex_bgr("#e9c46a"), hex_bgr("#2a9d8f"), hex_bgr("#3a86ff")]
-    # Deck
-    cv2.line(art, (int(p1b[0]), int(p1b[1])), (int(p2b[0]), int(p2b[1])), hex_bgr("#ebe5d8"), 9, cv2.LINE_AA)
-    cv2.line(art, (int(p1b[0]), int(p1b[1])), (int(p2b[0]), int(p2b[1])), hex_bgr("#c7bcaa"), 5, cv2.LINE_AA)
-    cv2.line(plan, (int(p1b[0]), int(p1b[1])), (int(p2b[0]), int(p2b[1])), BP_GOLD_ROOF, 6, cv2.LINE_AA)
-    # Colored kite truss ribs
+    if is_plan:
+        cv2.line(img, (int(p1b[0]), int(p1b[1])), (int(p2b[0]), int(p2b[1])), BP_GOLD_ROOF, 8, cv2.LINE_AA)
+    else:
+        cv2.line(img, (int(p1b[0]), int(p1b[1])), (int(p2b[0]), int(p2b[1])), hex_bgr("#ebe5d8"), 13, cv2.LINE_AA)
+        cv2.line(img, (int(p1b[0]), int(p1b[1])), (int(p2b[0]), int(p2b[1])), hex_bgr("#c7bcaa"), 7, cv2.LINE_AA)
     for i in range(steps):
         t0, t1 = i / steps, (i + 1) / steps
-        ax = int(p1b[0] * (1 - t0) + p2b[0] * t0)
-        ay = int(p1b[1] * (1 - t0) + p2b[1] * t0)
-        bx = int(p1b[0] * (1 - t1) + p2b[0] * t1)
-        by = int(p1b[1] * (1 - t1) + p2b[1] * t1)
-        arch = int(12 * math.sin(math.pi * (t0 + t1) * 0.5) + 4)
+        ax, ay = int(p1b[0] * (1 - t0) + p2b[0] * t0), int(p1b[1] * (1 - t0) + p2b[1] * t0)
+        bx, by = int(p1b[0] * (1 - t1) + p2b[0] * t1), int(p1b[1] * (1 - t1) + p2b[1] * t1)
+        arch = int(18 * math.sin(math.pi * (t0 + t1) * 0.5) + 6)
         mx, my = (ax + bx) // 2, (ay + by) // 2 - arch
-        tri = np.array([[ax, ay - 2], [bx, by - 2], [mx, my]], dtype=np.int32)
-        cv2.fillPoly(art, [tri], kite_cols[i % len(kite_cols)])
-        cv2.polylines(art, [tri], True, hex_bgr("#f5f5f5"), 1, cv2.LINE_AA)
-        cv2.polylines(plan, [tri], True, BP_GOLD_LINE, 1, cv2.LINE_AA)
+        tri = np.array([[ax, ay - 3], [bx, by - 3], [mx, my]], dtype=np.int32)
+        if not is_plan:
+            cv2.fillPoly(img, [tri], kite_cols[i % len(kite_cols)])
+            cv2.polylines(img, [tri], True, hex_bgr("#f5f5f5"), 1, cv2.LINE_AA)
+        else:
+            cv2.polylines(img, [tri], True, BP_GOLD_LINE, 1, cv2.LINE_AA)
 
-    # 2. Narendra Modi Stadium (Motera)
+    # 2. Narendra Modi Stadium
     sx, sy = [int(v) for v in ll_to_px(meta, 72.5975, 23.0919)]
-    # Outer white canopy & shadow
-    cv2.ellipse(art, (sx + 10, sy + 6), (112, 58), 0, 0, 360, hex_bgr("#8f8a7f"), -1)
-    cv2.ellipse(art, (sx, sy - 6), (112, 58), 0, 0, 360, hex_bgr("#e7e4dc"), -1)
-    cv2.ellipse(art, (sx, sy - 6), (112, 58), 0, 0, 360, hex_bgr("#a9a396"), 2)
-    # Saffron & Blue seating bowl
-    cv2.ellipse(art, (sx, sy - 4), (92, 46), 0, 0, 360, hex_bgr("#d96f32"), -1)
-    cv2.ellipse(art, (sx, sy - 4), (78, 39), 0, 0, 360, hex_bgr("#2c6cb0"), -1)
-    # Emerald pitch
-    cv2.ellipse(art, (sx, sy - 2), (62, 31), 0, 0, 360, hex_bgr("#5fa849"), -1)
-    cv2.ellipse(art, (sx, sy - 2), (32, 16), 0, 0, 360, hex_bgr("#ebe7d8"), 1)
-    cv2.line(art, (sx - 10, sy - 2), (sx + 10, sy - 2), hex_bgr("#d8c298"), 3)
-    # Canopy ring rim
-    cv2.ellipse(art, (sx, sy - 10), (105, 53), 0, 0, 360, hex_bgr("#faf8f2"), 6)
-    cv2.ellipse(plan, (sx, sy - 6), (110, 56), 0, 0, 360, BP_GOLD_LINE, 2)
-    cv2.ellipse(plan, (sx, sy - 4), (62, 31), 0, 0, 360, BP_LINE, 1)
+    if not is_plan:
+        cv2.ellipse(img, (sx + 15, sy + 9), (175, 90), 0, 0, 360, hex_bgr("#8f8a7f"), -1)
+        cv2.ellipse(img, (sx, sy - 9), (175, 90), 0, 0, 360, hex_bgr("#e7e4dc"), -1)
+        cv2.ellipse(img, (sx, sy - 9), (175, 90), 0, 0, 360, hex_bgr("#a9a396"), 2)
+        cv2.ellipse(img, (sx, sy - 6), (144, 72), 0, 0, 360, hex_bgr("#d96f32"), -1)
+        cv2.ellipse(img, (sx, sy - 6), (122, 60), 0, 0, 360, hex_bgr("#2c6cb0"), -1)
+        cv2.ellipse(img, (sx, sy - 3), (96, 48), 0, 0, 360, hex_bgr("#5fa849"), -1)
+        cv2.ellipse(img, (sx, sy - 3), (50, 25), 0, 0, 360, hex_bgr("#ebe7d8"), 2)
+        cv2.line(img, (sx - 15, sy - 3), (sx + 15, sy - 3), hex_bgr("#d8c298"), 4)
+        cv2.ellipse(img, (sx, sy - 14), (164, 82), 0, 0, 360, hex_bgr("#faf8f2"), 9)
+    else:
+        cv2.ellipse(img, (sx, sy - 9), (172, 88), 0, 0, 360, BP_GOLD_LINE, 2)
+        cv2.ellipse(img, (sx, sy - 6), (96, 48), 0, 0, 360, BP_LINE, 1)
 
-    # 3. Kankaria Lake Nagina Wadi Pavilion & Causeway
+    # 3. Kankaria Lake Nagina Wadi Pavilion
     kx, ky = [int(v) for v in ll_to_px(meta, 72.6012, 23.0063)]
-    # Causeway from eastern shore
     cx_end, cy_end = [int(v) for v in ll_to_px(meta, 72.6038, 23.0063)]
-    cv2.line(art, (kx, ky), (cx_end, cy_end), hex_bgr("#dfd2b8"), 6, cv2.LINE_AA)
-    cv2.circle(art, (kx, ky), 18, hex_bgr("#cfc1a5"), -1)
-    cv2.circle(art, (kx, ky), 14, hex_bgr("#74b357"), -1)
-    cv2.circle(art, (kx, ky - 3), 7, hex_bgr("#edd5a4"), -1)
-    cv2.circle(art, (kx, ky - 6), 4, hex_bgr("#f7e8c4"), -1)
-    cv2.circle(plan, (kx, ky), 16, BP_GOLD_LINE, 2)
+    if not is_plan:
+        cv2.line(img, (kx, ky), (cx_end, cy_end), hex_bgr("#dfd2b8"), 9, cv2.LINE_AA)
+        cv2.circle(img, (kx, ky), 28, hex_bgr("#cfc1a5"), -1)
+        cv2.circle(img, (kx, ky), 22, hex_bgr("#74b357"), -1)
+        cv2.circle(img, (kx, ky - 5), 11, hex_bgr("#edd5a4"), -1)
+        cv2.circle(img, (kx, ky - 9), 6, hex_bgr("#f7e8c4"), -1)
+    else:
+        cv2.circle(img, (kx, ky), 25, BP_GOLD_LINE, 2)
 
-    # 4. Jama Masjid sandstone domes & courtyard accent
+    # 4. Jama Masjid domes
     jx, jy = [int(v) for v in ll_to_px(meta, 72.5811, 23.0270)]
-    for dx, dy, r in [(-14, -4, 5), (-4, -8, 6), (6, -6, 5), (0, 2, 4), (-10, 4, 4)]:
-        cv2.circle(art, (jx + dx, jy + dy), r, hex_bgr("#e7cb92"), -1)
-        cv2.circle(art, (jx + dx, jy + dy), r, hex_bgr("#9b7843"), 1)
-    cv2.circle(plan, (jx, jy - 4), 12, BP_GOLD_LINE, 1)
+    if not is_plan:
+        for dx, dy, r in [(-22, -6, 8), (-6, -12, 9), (9, -9, 8), (0, 3, 6), (-15, 6, 6)]:
+            cv2.circle(img, (jx + dx, jy + dy), r, hex_bgr("#e7cb92"), -1)
+            cv2.circle(img, (jx + dx, jy + dy), r, hex_bgr("#9b7843"), 1)
+    else:
+        cv2.circle(img, (jx, jy - 6), 18, BP_GOLD_LINE, 1)
 
-    # 5. Bhadra Fort & Teen Darwaja sandstone bastions
+    # 5. Bhadra Fort bastions
     bx, by = [int(v) for v in ll_to_px(meta, 72.5800, 23.0260)]
-    for dx, dy in [(-16, -6), (14, -6), (-14, 8), (14, 8)]:
-        cv2.circle(art, (bx + dx, by + dy), 5, hex_bgr("#d4a86e"), -1)
-        cv2.circle(art, (bx + dx, by + dy), 5, hex_bgr("#7d582c"), 1)
+    if not is_plan:
+        for dx, dy in [(-24, -9), (22, -9), (-22, 12), (22, 12)]:
+            cv2.circle(img, (bx + dx, by + dy), 8, hex_bgr("#d4a86e"), -1)
+            cv2.circle(img, (bx + dx, by + dy), 8, hex_bgr("#7d582c"), 1)
 
     # 6. Airport Runway 05/23 markings
     r1 = ll_to_px(meta, 72.6213, 23.0630)
     r2 = ll_to_px(meta, 72.6485, 23.0902)
-    cv2.line(art, (int(r1[0]), int(r1[1])), (int(r2[0]), int(r2[1])), hex_bgr("#3e4047"), 22, cv2.LINE_AA)
-    cv2.line(art, (int(r1[0]), int(r1[1])), (int(r2[0]), int(r2[1])), hex_bgr("#eae6dc"), 1, cv2.LINE_AA)
-    for k in range(1, 28):
-        t = k / 28.0
-        x = int(r1[0] * (1 - t) + r2[0] * t)
-        y = int(r1[1] * (1 - t) + r2[1] * t)
-        x2 = int(r1[0] * (1 - t - 0.015) + r2[0] * (t + 0.015))
-        y2 = int(r1[1] * (1 - t - 0.015) + r2[1] * (t + 0.015))
-        cv2.line(art, (x, y), (x2, y2), hex_bgr("#ffffff"), 2)
-    cv2.line(plan, (int(r1[0]), int(r1[1])), (int(r2[0]), int(r2[1])), BP_LINE, 10, cv2.LINE_AA)
+    if not is_plan:
+        cv2.line(img, (int(r1[0]), int(r1[1])), (int(r2[0]), int(r2[1])), hex_bgr("#3e4047"), 34, cv2.LINE_AA)
+        cv2.line(img, (int(r1[0]), int(r1[1])), (int(r2[0]), int(r2[1])), hex_bgr("#eae6dc"), 1, cv2.LINE_AA)
+        for k in range(1, 36):
+            t = k / 36.0
+            x = int(r1[0] * (1 - t) + r2[0] * t)
+            y = int(r1[1] * (1 - t) + r2[1] * t)
+            x2 = int(r1[0] * (1 - t - 0.012) + r2[0] * (t + 0.012))
+            y2 = int(r1[1] * (1 - t - 0.012) + r2[1] * (t + 0.012))
+            cv2.line(img, (x, y), (x2, y2), hex_bgr("#ffffff"), 3)
+    else:
+        cv2.line(img, (int(r1[0]), int(r1[1])), (int(r2[0]), int(r2[1])), BP_LINE, 16, cv2.LINE_AA)
 
 
-def main():
-    t0 = time.time()
-    meta = compute_meta()
+def render_layer(is_plan: bool, meta: dict, landuse: list, water: list, roads: list, rails: list, buildings: list) -> np.ndarray:
     W, H = meta["width"], meta["height"]
-    print(f"Rendering Pixel Amdavad ({W}x{H})...")
+    label = "amdavad_plan" if is_plan else "amdavad_art"
+    print(f"Allocating & rendering {label} ({W}x{H})...")
 
-    # Allocate base canvases
-    art = np.full((H, W, 3), GROUND_BASE, dtype=np.uint8)
-    # Subtle deterministic pixel grain
-    rng_np = np.random.default_rng(42)
-    noise = rng_np.integers(-4, 5, size=(H, W, 1), dtype=np.int16)
-    art = np.clip(art.astype(np.int16) + noise, 0, 255).astype(np.uint8)
+    if is_plan:
+        img = np.full((H, W, 3), BP_BG, dtype=np.uint8)
+        for gx in range(0, W, 512):
+            cv2.line(img, (gx, 0), (gx, H), BP_GRID, 1)
+        for gy in range(0, H, 512):
+            cv2.line(img, (0, gy), (W, gy), BP_GRID, 1)
+    else:
+        img = np.full((H, W, 3), GROUND_BASE, dtype=np.uint8)
+        rng_np = np.random.default_rng(42)
+        noise = rng_np.integers(-4, 5, size=(H, W, 1), dtype=np.int16)
+        img = np.clip(img.astype(np.int16) + noise, 0, 255).astype(np.uint8)
 
-    plan = np.full((H, W, 3), BP_BG, dtype=np.uint8)
-    # Subtle isometric blueprint grid lines
-    for gx in range(0, W, 256):
-        cv2.line(plan, (gx, 0), (gx, H), BP_GRID, 1)
-    for gy in range(0, H, 256):
-        cv2.line(plan, (0, gy), (W, gy), BP_GRID, 1)
-
-    # Tint Walled City district floor
     wc_e, wc_n = project_ring_en(WALLED_CITY_LONLAT)
     wc_px = np.round(en_ring_to_px(meta, wc_e, wc_n)).astype(np.int32)
-    cv2.fillPoly(art, [wc_px], WALLED_GROUND)
-    cv2.polylines(plan, [wc_px], True, BP_GOLD_WALL_R, 2, cv2.LINE_AA)
+    if is_plan:
+        cv2.polylines(img, [wc_px], True, BP_GOLD_WALL_R, 3, cv2.LINE_AA)
+    else:
+        cv2.fillPoly(img, [wc_px], WALLED_GROUND)
 
-    # Load OSM layers
-    print("Loading OSM JSON caches...")
-    landuse = json.load(open(OSM_DIR / "landuse.json"))
-    water = json.load(open(OSM_DIR / "water.json"))
-    roads = json.load(open(OSM_DIR / "roads.json"))
-    rails = json.load(open(OSM_DIR / "rails.json"))
-    buildings = json.load(open(OSM_DIR / "buildings.json"))
-
-    # 1. Landuse
-    print(f"Drawing {len(landuse)} landuse features...")
-    landuse.sort(key=lambda item: LAND_ORDER.get(item["kind"], 0))
+    # Landuse
     park_polygons = []
     for lu in landuse:
         kind = lu["kind"]
@@ -476,22 +545,20 @@ def main():
         pts = np.round(en_ring_to_px(meta, e, n)).astype(np.int32)
         if lu.get("linear"):
             w_m = 22 if kind == "runway" else 10
-            cv2.polylines(art, [pts], False, LAND_ART.get(kind, ASPHALT_MAJOR), max(3, int(w_m * meta["scale"])), cv2.LINE_AA)
-            cv2.polylines(plan, [pts], False, BP_ROAD_MAJOR, max(2, int(w_m * meta["scale"] * 0.7)), cv2.LINE_AA)
+            col = BP_ROAD_MAJOR if is_plan else LAND_ART.get(kind, ASPHALT_MAJOR)
+            cv2.polylines(img, [pts], False, col, max(3, int(w_m * meta["scale"])), cv2.LINE_AA)
             continue
         col = LAND_ART.get(kind)
         if col is not None and len(pts) >= 3:
-            cv2.fillPoly(art, [pts], col)
+            c_draw = (BP_PARK if kind in {"park", "garden", "wood", "forest", "pitch", "stadium"} else BP_LAND) if is_plan else col
+            cv2.fillPoly(img, [pts], c_draw)
             for hole in lu.get("holes", []):
                 he, hn = project_ring_en(hole)
-                cv2.fillPoly(art, [np.round(en_ring_to_px(meta, he, hn)).astype(np.int32)], GROUND_BASE)
-            bp_c = BP_PARK if kind in {"park", "garden", "wood", "forest", "pitch", "stadium"} else BP_LAND
-            cv2.fillPoly(plan, [pts], bp_c)
-            if kind in {"park", "garden", "wood", "forest", "university", "college"}:
+                cv2.fillPoly(img, [np.round(en_ring_to_px(meta, he, hn)).astype(np.int32)], BP_BG if is_plan else GROUND_BASE)
+            if not is_plan and kind in {"park", "garden", "wood", "forest", "university", "college"}:
                 park_polygons.append(pts)
 
-    # 2. Water (Sabarmati Riverfront stone border -> shallow rim -> deep water -> shimmer)
-    print(f"Drawing {len(water)} water features...")
+    # Water
     water_polys = []
     for wt in water:
         e, n = project_ring_en(wt["pts"])
@@ -499,37 +566,29 @@ def main():
         if wt.get("closed") and len(pts) >= 3:
             water_polys.append((pts, wt.get("holes", []), wt.get("name", "")))
         else:
-            thick = max(4, int(14 * meta["scale"])) if wt.get("kind") == "river" else 3
-            cv2.polylines(art, [pts], False, WATER_MID, thick, cv2.LINE_AA)
-            cv2.polylines(plan, [pts], False, BP_WATER, thick, cv2.LINE_AA)
+            thick = max(5, int(14 * meta["scale"])) if wt.get("kind") == "river" else 4
+            cv2.polylines(img, [pts], False, BP_WATER if is_plan else WATER_MID, thick, cv2.LINE_AA)
 
     for pts, holes, name in water_polys:
-        # Sabarmati promenade embankment rim
-        if "sabarmati" in name.lower() or len(pts) > 30:
-            cv2.polylines(art, [pts], True, RIVERFRONT_WALK, 16, cv2.LINE_AA)
-            cv2.polylines(art, [pts], True, RIVERFRONT_STONE, 8, cv2.LINE_AA)
-        cv2.polylines(art, [pts], True, WATER_EDGE, 4, cv2.LINE_AA)
-        cv2.fillPoly(art, [pts], WATER_SHALLOW)
-        cv2.polylines(art, [pts], True, WATER_EDGE, 2, cv2.LINE_AA)
-        cv2.fillPoly(plan, [pts], BP_WATER)
-        cv2.polylines(plan, [pts], True, BP_WATER_EDGE, 2, cv2.LINE_AA)
+        if not is_plan and ("sabarmati" in name.lower() or len(pts) > 30):
+            cv2.polylines(img, [pts], True, RIVERFRONT_WALK, 24, cv2.LINE_AA)
+            cv2.polylines(img, [pts], True, RIVERFRONT_STONE, 12, cv2.LINE_AA)
+        cv2.fillPoly(img, [pts], BP_WATER if is_plan else WATER_SHALLOW)
+        cv2.polylines(img, [pts], True, BP_WATER_EDGE if is_plan else WATER_EDGE, 3, cv2.LINE_AA)
         for hole in holes:
             he, hn = project_ring_en(hole)
-            hpts = np.round(en_ring_to_px(meta, he, hn)).astype(np.int32)
-            cv2.fillPoly(art, [hpts], GROUND_BASE)
-            cv2.fillPoly(plan, [hpts], BP_BG)
+            cv2.fillPoly(img, [np.round(en_ring_to_px(meta, he, hn)).astype(np.int32)], BP_BG if is_plan else GROUND_BASE)
 
-    # Water pixel shimmer dashes inside water pixels
-    water_mask = np.all(art == np.array(WATER_SHALLOW, dtype=np.uint8), axis=2)
-    ys_w, xs_w = np.where(water_mask[::12, ::24])
-    for yy, xx in zip(ys_w * 12, xs_w * 24):
-        if (yy + xx) % 5 == 0 and xx + 10 < W:
-            art[yy, xx:xx + 7] = hex_bgr("#95d4ea")
-        elif (yy * 3 + xx) % 7 == 0 and xx + 12 < W:
-            art[yy, xx:xx + 9] = WATER_MID
+    if not is_plan:
+        water_mask = np.all(img == np.array(WATER_SHALLOW, dtype=np.uint8), axis=2)
+        ys_w, xs_w = np.where(water_mask[::16, ::32])
+        for yy, xx in zip(ys_w * 16, xs_w * 32):
+            if (yy + xx) % 5 == 0 and xx + 14 < W:
+                img[yy, xx:xx + 10] = hex_bgr("#95d4ea")
+            elif (yy * 3 + xx) % 7 == 0 and xx + 16 < W:
+                img[yy, xx:xx + 12] = WATER_MID
 
-    # 3. Paths & Roads
-    print(f"Drawing {len(roads)} roads...")
+    # Roads
     road_order = {"service": 0, "pedestrian": 1, "living_street": 1, "residential": 2, "unclassified": 2,
                   "tertiary_link": 3, "tertiary": 4, "secondary_link": 4, "secondary": 5,
                   "primary_link": 5, "primary": 6, "trunk_link": 6, "trunk": 7, "motorway_link": 7, "motorway": 8}
@@ -543,72 +602,56 @@ def main():
             e, n = project_ring_en(r["pts"])
             pts = np.round(en_ring_to_px(meta, e, n, 1.5 if r.get("bridge") else 0.0)).astype(np.int32)
             if hw in PATH_W:
-                cv2.polylines(art, [pts], False, PATH_COL, max(1, int(PATH_W[hw] * meta["scale"])), cv2.LINE_AA)
+                if not is_plan:
+                    cv2.polylines(img, [pts], False, PATH_COL, max(1, int(PATH_W[hw] * meta["scale"])), cv2.LINE_AA)
                 continue
             w_m = ROAD_W.get(hw, 5.0)
             px_w = max(2, int(round(w_m * meta["scale"])))
             is_maj = hw in {"motorway", "trunk", "primary", "secondary"}
-            if r.get("bridge"):
-                cv2.polylines(art, [pts], False, BRIDGE_PARAPET, px_w + 4, cv2.LINE_AA)
-            elif px_w >= 4:
-                cv2.polylines(art, [pts], False, SIDEWALK_COL, px_w + 2, cv2.LINE_AA)
-            cv2.polylines(art, [pts], False, ASPHALT_MAJOR if is_maj else ASPHALT_MINOR, px_w, cv2.LINE_AA)
-            cv2.polylines(plan, [pts], False, BP_ROAD_MAJOR if is_maj else BP_ROAD_MINOR, max(1, px_w - 1), cv2.LINE_AA)
-            if is_maj and hw in {"motorway", "trunk", "primary"}:
-                major_roads_drawn.append(pts)
+            if not is_plan:
+                if r.get("bridge"):
+                    cv2.polylines(img, [pts], False, BRIDGE_PARAPET, px_w + 5, cv2.LINE_AA)
+                elif px_w >= 4:
+                    cv2.polylines(img, [pts], False, SIDEWALK_COL, px_w + 3, cv2.LINE_AA)
+                cv2.polylines(img, [pts], False, ASPHALT_MAJOR if is_maj else ASPHALT_MINOR, px_w, cv2.LINE_AA)
+                if hw in {"motorway", "trunk", "primary"}:
+                    major_roads_drawn.append(pts)
+            else:
+                cv2.polylines(img, [pts], False, BP_ROAD_MAJOR if is_maj else BP_ROAD_MINOR, max(1, px_w - 1), cv2.LINE_AA)
 
-    # Dashed center markings on major roads
-    for pts in major_roads_drawn:
-        for i in range(len(pts) - 1):
-            p1, p2 = pts[i], pts[i + 1]
-            dist = float(np.hypot(p2[0] - p1[0], p2[1] - p1[1]))
-            if dist < 10:
-                continue
-            steps = int(dist // 14)
-            for s in range(steps):
-                t0_s = (s * 14) / dist
-                t1_s = min(1.0, (s * 14 + 6) / dist)
-                a = (int(p1[0] * (1 - t0_s) + p2[0] * t0_s), int(p1[1] * (1 - t0_s) + p2[1] * t0_s))
-                b = (int(p1[0] * (1 - t1_s) + p2[0] * t1_s), int(p1[1] * (1 - t1_s) + p2[1] * t1_s))
-                cv2.line(art, a, b, MARK_COL, 1, cv2.LINE_AA)
+    if not is_plan:
+        for pts in major_roads_drawn:
+            for i in range(len(pts) - 1):
+                p1, p2 = pts[i], pts[i + 1]
+                dist = float(np.hypot(p2[0] - p1[0], p2[1] - p1[1]))
+                if dist < 14:
+                    continue
+                steps = int(dist // 20)
+                for s in range(steps):
+                    t0_s = (s * 20) / dist
+                    t1_s = min(1.0, (s * 20 + 9) / dist)
+                    a = (int(p1[0] * (1 - t0_s) + p2[0] * t0_s), int(p1[1] * (1 - t0_s) + p2[1] * t0_s))
+                    b = (int(p1[0] * (1 - t1_s) + p2[0] * t1_s), int(p1[1] * (1 - t1_s) + p2[1] * t1_s))
+                    cv2.line(img, a, b, MARK_COL, 1, cv2.LINE_AA)
 
-    # 4. Rails
-    print(f"Drawing {len(rails)} railway segments...")
+    # Rails
     for rl in rails:
         if rl.get("tunnel"):
             continue
         e, n = project_ring_en(rl["pts"])
         pts = np.round(en_ring_to_px(meta, e, n, 0.5 if rl.get("bridge") else 0.0)).astype(np.int32)
-        col = hex_bgr("#547aa5") if rl["rw"] == "subway" else hex_bgr("#7d766b")
-        cv2.polylines(art, [pts], False, col, 4, cv2.LINE_AA)
-        cv2.polylines(art, [pts], False, hex_bgr("#a7adb3"), 1, cv2.LINE_AA)
-        cv2.polylines(plan, [pts], False, BP_LINE, 2, cv2.LINE_AA)
+        if is_plan:
+            cv2.polylines(img, [pts], False, BP_LINE, 2, cv2.LINE_AA)
+        else:
+            col = hex_bgr("#547aa5") if rl["rw"] == "subway" else hex_bgr("#7d766b")
+            cv2.polylines(img, [pts], False, col, 6, cv2.LINE_AA)
+            cv2.polylines(img, [pts], False, hex_bgr("#a7adb3"), 2, cv2.LINE_AA)
 
-    # 5. Buildings (depth-sorted back-to-front by descending e + n)
-    print(f"Preparing {len(buildings)} buildings for painter's sort...")
-    b_list = []
-    for b in buildings:
-        pts = b["pts"]
-        if len(pts) < 4:
-            continue
-        e, n = project_ring_en(pts)
-        cx_lon = sum(p[0] for p in pts[:-1]) / (len(pts) - 1)
-        cy_lat = sum(p[1] for p in pts[:-1]) / (len(pts) - 1)
-        # Approximate shoelace area in sq metres
-        area_m2 = 0.5 * abs(float(np.sum(e * np.roll(n, -1) - np.roll(e, -1) * n)))
-        if area_m2 < 10:
-            continue
-        in_w = in_poly(cx_lon, cy_lat, WALLED_CITY_LONLAT)
-        tags = b.get("tags", {})
-        h = estimate_height(tags, area_m2, in_w)
-        depth = float(np.mean(e) + np.mean(n))
-        b_list.append((depth, b["id"], e, n, h, tags, in_w, cx_lon, cy_lat))
-
-    b_list.sort(key=lambda x: x[0], reverse=True)
-    print(f"Extruding {len(b_list)} buildings...")
-    for idx, (_, bid, e, n, h, tags, in_w, lon, lat) in enumerate(b_list):
-        if idx % 20000 == 0 and idx > 0:
-            print(f"  extruded {idx}/{len(b_list)}...")
+    # Buildings
+    print(f"Extruding {len(buildings)} buildings onto {label}...")
+    for idx, (_, bid, e, n, h, tags, in_w, lon, lat) in enumerate(buildings):
+        if idx % 50000 == 0 and idx > 0:
+            print(f"  {label}: {idx}/{len(buildings)}...")
         rng = rng_for(bid)
         btype = tags.get("building", "")
         is_heritage = bool(
@@ -632,76 +675,85 @@ def main():
             wall_c = wpick(rng, WEST_WALLS)
             roof_c = wpick(rng, WEST_ROOFS)
 
-        draw_iso_building(art, plan, meta, e, n, h, wall_c, roof_c, is_heritage or in_w, is_tower, rng)
+        draw_iso_building_single(img, is_plan, meta, e, n, h, wall_c, roof_c, is_heritage or in_w, is_tower, rng)
 
-    # 6. Hand-crafted iconic landmarks
-    print("Drawing iconic Amdavad landmarks...")
-    draw_landmarks(art, plan, meta)
+    draw_landmarks(img, is_plan, meta)
 
-    # 7. Canopy trees inside parks & along Sabarmati + major avenues
-    print("Planting pixel canopy trees...")
-    tree_rng = random.Random(1411)
-    for poly in park_polygons:
-        x0, y0 = poly.min(axis=0)
-        x1, y1 = poly.max(axis=0)
-        area = (x1 - x0) * (y1 - y0)
-        n_trees = min(65, max(2, int(area // 1100)))
-        for _ in range(n_trees):
-            tx = tree_rng.randint(int(x0), max(int(x0), int(x1)))
-            ty = tree_rng.randint(int(y0), max(int(y0), int(y1)))
-            if cv2.pointPolygonTest(poly.astype(np.float32), (float(tx), float(ty)), False) >= 0:
-                draw_tree(art, tx, ty, tree_rng.randint(3, 5), tree_rng)
+    if not is_plan:
+        print("Planting pixel canopy trees...")
+        tree_rng = random.Random(1411)
+        for poly in park_polygons:
+            x0, y0 = poly.min(axis=0)
+            x1, y1 = poly.max(axis=0)
+            area = (x1 - x0) * (y1 - y0)
+            n_trees = min(80, max(2, int(area // 1800)))
+            for _ in range(n_trees):
+                tx = tree_rng.randint(int(x0), max(int(x0), int(x1)))
+                ty = tree_rng.randint(int(y0), max(int(y0), int(y1)))
+                if cv2.pointPolygonTest(poly.astype(np.float32), (float(tx), float(ty)), False) >= 0:
+                    draw_tree(img, tx, ty, tree_rng.randint(4, 7), tree_rng)
 
-    # Boulevard trees along major roads
-    for pts in major_roads_drawn:
-        for i in range(len(pts) - 1):
-            p1, p2 = pts[i], pts[i + 1]
-            dx, dy = float(p2[0] - p1[0]), float(p2[1] - p1[1])
-            dist = math.hypot(dx, dy)
-            if dist < 24:
-                continue
-            nx, ny = -dy / dist, dx / dist
-            n_t = min(14, int(dist // 42))
-            for k in range(1, n_t + 1):
-                t = k / (n_t + 1)
-                side = 1 if (k % 2 == 0) else -1
-                tx = int(p1[0] + dx * t + nx * side * 9)
-                ty = int(p1[1] + dy * t + ny * side * 9)
-                if 8 <= tx < W - 8 and 8 <= ty < H - 8:
-                    # Only plant on ground/sidewalk pixels, never on water or asphalt
-                    b, g, r = [int(v) for v in art[ty, tx]]
-                    if r > 175 and g > 165 and b > 140:
-                        draw_tree(art, tx, ty, tree_rng.randint(2, 4), tree_rng)
+        for pts in major_roads_drawn:
+            for i in range(len(pts) - 1):
+                p1, p2 = pts[i], pts[i + 1]
+                dx, dy = float(p2[0] - p1[0]), float(p2[1] - p1[1])
+                dist = math.hypot(dx, dy)
+                if dist < 36:
+                    continue
+                nx, ny = -dy / dist, dx / dist
+                n_t = min(16, int(dist // 60))
+                for k in range(1, n_t + 1):
+                    t = k / (n_t + 1)
+                    side = 1 if (k % 2 == 0) else -1
+                    tx = int(p1[0] + dx * t + nx * side * 13)
+                    ty = int(p1[1] + dy * t + ny * side * 13)
+                    if 12 <= tx < W - 12 and 12 <= ty < H - 12:
+                        b, g, r = [int(v) for v in img[ty, tx]]
+                        if r > 175 and g > 165 and b > 140:
+                            draw_tree(img, tx, ty, tree_rng.randint(3, 5), tree_rng)
 
-    # Save full canvases
+    return img
+
+
+def main():
+    t0 = time.time()
+    meta = compute_meta()
+    W, H = meta["width"], meta["height"]
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     QA_DIR.mkdir(parents=True, exist_ok=True)
     save_meta(meta, OUT_DIR / "meta.json")
 
-    print("Saving amdavad_art.png and amdavad_plan.png...")
-    Image.fromarray(cv2.cvtColor(art, cv2.COLOR_BGR2RGB)).save(OUT_DIR / "amdavad_art.png", compress_level=4)
-    Image.fromarray(cv2.cvtColor(plan, cv2.COLOR_BGR2RGB)).save(OUT_DIR / "amdavad_plan.png", compress_level=4)
+    landuse = sorted(json.load(open(OSM_DIR / "landuse.json")), key=lambda item: LAND_ORDER.get(item["kind"], 0))
+    water = json.load(open(OSM_DIR / "water.json"))
+    roads = json.load(open(OSM_DIR / "roads.json"))
+    rails = json.load(open(OSM_DIR / "rails.json"))
+    buildings = load_merged_buildings(meta)
 
-    # Save QA inspection crops
+    art = render_layer(False, meta, landuse, water, roads, rails, buildings)
+    print("Saving amdavad_art.png...")
+    Image.fromarray(cv2.cvtColor(art, cv2.COLOR_BGR2RGB)).save(OUT_DIR / "amdavad_art.png", compress_level=4)
+
     qa_spots = {
-        "walled_city": (72.5811, 23.0265),
-        "riverfront_atal": (72.5752, 23.0155),
-        "kankaria": (72.6012, 23.0063),
-        "motera_stadium": (72.5975, 23.0919),
+        "walled_city_v2": (72.5811, 23.0265),
+        "west_amdavad_v2": (72.5364, 23.0329),
+        "riverfront_v2": (72.5752, 23.0155),
+        "airport_v2": (72.6347, 23.0772),
     }
     for name, (qlon, qlat) in qa_spots.items():
         qx, qy = [int(v) for v in ll_to_px(meta, qlon, qlat)]
-        cw, ch = 1200, 800
+        cw, ch = 1400, 900
         x0 = max(0, min(W - cw, qx - cw // 2))
         y0 = max(0, min(H - ch, qy - ch // 2))
         crop_art = cv2.cvtColor(art[y0:y0 + ch, x0:x0 + cw], cv2.COLOR_BGR2RGB)
         Image.fromarray(crop_art).save(QA_DIR / f"{name}.png")
-    # Save blueprint sample
-    qx, qy = [int(v) for v in ll_to_px(meta, 72.5811, 23.0265)]
-    x0, y0 = max(0, min(W - 1200, qx - 600)), max(0, min(H - 800, qy - 400))
-    Image.fromarray(cv2.cvtColor(plan[y0:y0 + 800, x0:x0 + 1200], cv2.COLOR_BGR2RGB)).save(QA_DIR / "blueprint_walled.png")
+    del art
 
-    print(f"Finished rendering in {time.time() - t0:.1f}s!")
+    plan = render_layer(True, meta, landuse, water, roads, rails, buildings)
+    print("Saving amdavad_plan.png...")
+    Image.fromarray(cv2.cvtColor(plan, cv2.COLOR_BGR2RGB)).save(OUT_DIR / "amdavad_plan.png", compress_level=4)
+    del plan
+
+    print(f"Finished 32K rendering in {time.time() - t0:.1f}s!")
 
 
 if __name__ == "__main__":

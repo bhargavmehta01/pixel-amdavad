@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -30,7 +31,7 @@ def save_tile(args):
     img_arr, path = args
     path.parent.mkdir(parents=True, exist_ok=True)
     im = Image.fromarray(img_arr)
-    im.save(path, format="WEBP", quality=82, method=4)
+    im.save(path, format="WEBP", quality=74, method=4)
 
 
 def build_dzi_pyramid(img_path: Path, out_dir: Path, name: str):
@@ -41,6 +42,8 @@ def build_dzi_pyramid(img_path: Path, out_dir: Path, name: str):
     w, h = im.size
     max_level = math.ceil(math.log2(max(w, h)))
     target_dir = out_dir / f"{name}_files"
+    if target_dir.exists():
+        shutil.rmtree(target_dir)
     target_dir.mkdir(parents=True, exist_ok=True)
 
     cur = im
@@ -82,7 +85,7 @@ def build_place_thumbnails(art_path: Path, meta: dict):
         if p.get("hero") and (PLACES_DIR / p["hero"]).exists():
             continue
         px, py = ll_to_px(meta, p["lng"], p["lat"])
-        cw, ch = 560, 360
+        cw, ch = 800, 514
         x0 = max(0, min(w - cw, int(px - cw // 2)))
         y0 = max(0, min(h - ch, int(py - ch // 2)))
         crop = art.crop((x0, y0, x0 + cw, y0 + ch)).resize((320, 206), Image.Resampling.LANCZOS)

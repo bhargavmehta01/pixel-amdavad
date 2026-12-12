@@ -8,6 +8,7 @@ dependencies = [
     "opencv-python-headless>=4.10",
     "osmium>=4.0",
     "pillow>=10.4",
+    "pyarrow>=18.0",
     "pyproj>=3.6",
     "requests>=2.32",
     "scipy>=1.13",

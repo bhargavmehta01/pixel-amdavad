@@ -11,6 +11,19 @@
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.42);
   --font-sans: 'DM Sans', 'Noto Sans Gujarati', system-ui, -apple-system, sans-serif;
   --font-disp: 'Fraunces', 'Noto Sans Gujarati', Georgia, serif;
+  /* Pixel Chennai parity tokens for flights/bus/metro cards & panels */
+  --ink: #201e1c;
+  --ink-2: rgba(44, 39, 34, 0.72);
+  --ink-3: rgba(241, 232, 210, 0.09);
+  --cream: #f1e8d2;
+  --cream-2: rgba(241, 232, 210, 0.72);
+  --cream-3: rgba(241, 232, 210, 0.50);
+  --line: rgba(241, 232, 210, 0.14);
+  --green: #2d6a4f;
+  --gap: 14px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --f-text: var(--font-sans);
+  --f-sign: 'Noto Sans Gujarati', var(--font-sans);
 }
 
 * { box-sizing: border-box; }
@@ -55,7 +68,10 @@ body.focus .dock,
 body.focus .strip,
 body.focus .mini,
 body.focus .credit,
-body.focus .era-bar {
+body.focus .era-bar,
+body.focus #flight-card,
+body.focus #bus-card,
+body.focus #metro-card {
   opacity: 0;
   pointer-events: none;
   transform: translateY(-6px);
@@ -750,6 +766,42 @@ body.dock-open .strip {
   transition: opacity 0.2s, transform 0.2s;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Pixel Chennai parity shared controls (pillbtn, icon-btn, lead) */
+.pillbtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--ink-3);
+  color: var(--cream);
+  font: 600 13px/1 var(--f-text);
+  cursor: pointer;
+  transition: background 0.15s var(--ease), color 0.15s var(--ease);
+}
+.pillbtn:hover { background: rgba(241, 232, 210, 0.16); }
+.pillbtn.primary { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.pillbtn.primary:hover { filter: brightness(1.08); }
+.pillbtn .i { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; }
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--ink-3);
+  color: var(--cream);
+  cursor: pointer;
+}
+.icon-btn:hover { background: rgba(241, 232, 210, 0.18); }
+.icon-btn svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; }
+.lead { margin: 0 0 12px; font-size: 13px; line-height: 1.45; color: var(--cream-2); }
+#bus-panel button, #metro-panel button, #bus-card button, #metro-card button, #flight-card button { font-family: inherit; }
+#bus-panel button:not(.pillbtn):not(.icon-btn), #metro-panel button:not(.pillbtn):not(.icon-btn) { border: 0; background: none; cursor: pointer; }
 
 @media (max-width: 720px) {
   .mini, .credit { display: none; }

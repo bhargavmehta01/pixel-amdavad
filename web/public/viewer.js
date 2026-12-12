@@ -106,6 +106,8 @@
     x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
     left: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
     right: '<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+    chev: '<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+    search: '<svg class="i" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   };
 
   const TOOLS = [
@@ -140,7 +142,6 @@
   }
 
   const dock = $(".dock");
-  dock.style.display = "none";
   const strip = $(".strip");
   const results = $("#results");
   const input = $("#q");
@@ -153,7 +154,7 @@
     gestureSettingsTouch: { pinchToZoom: true },
     animationTime: 0.7,
     blendTime: 0.15,
-    maxZoomPixelRatio: 4,
+    maxZoomPixelRatio: 8,
     minZoomImageRatio: 0.65,
     constrainDuringPan: true,
     visibilityRatio: 0.75,
@@ -164,10 +165,11 @@
         Format: "webp",
         Overlap: "0",
         TileSize: "512",
-        Size: { Width: "20480", Height: "10240" },
+        Size: { Width: "32768", Height: "16384" },
       },
     },
   });
+  window.viewer = v;
 
   let D = null;
   let S = null;
@@ -190,14 +192,14 @@
         Format: "webp",
         Overlap: "0",
         TileSize: "512",
-        Size: { Width: "20480", Height: "10240" },
+        Size: { Width: "32768", Height: "16384" },
       },
     },
     opacity: 0,
   });
 
   function ll2px(lon, lat) {
-    if (!D || !D.geo) return [10240, 5120];
+    if (!D || !D.geo) return [16384, 8192];
     const g = D.geo;
     const dl = lon - g.c0[0];
     const da = lat - g.c0[1];
@@ -218,7 +220,7 @@
 
   function centre() {
     const it = baseItem();
-    if (!it) return [10240, 5120, 1];
+    if (!it) return [16384, 8192, 1];
     const pt = it.viewportToImageCoordinates(v.viewport.getCenter(true));
     return [pt.x, pt.y, v.viewport.getZoom(true)];
   }
@@ -401,10 +403,11 @@
   v.addHandler("animation-finish", writeUrl);
 
   // Dock helpers
-  function showDock(html) {
+  function showDock(html, mode) {
     const was = !dock.hidden;
     dock.innerHTML = html;
-    dock.style.display = "";
+    if (mode) dock.dataset.mode = mode;
+    else delete dock.dataset.mode;
     dock.hidden = false;
     document.body.classList.add("dock-open");
     if (was) return;
@@ -414,7 +417,7 @@
 
   function closeDock() {
     dock.hidden = true;
-    dock.style.display = "none";
+    delete dock.dataset.mode;
     document.body.classList.remove("dock-open");
     if (window.paTrails) window.paTrails.stopTour?.();
     writeUrl();
@@ -459,6 +462,7 @@
     renderStrip();
     const was = !strip.hidden;
     strip.hidden = false;
+    document.body.classList.add("strip-open");
     toolEls.places.setAttribute("aria-pressed", "true");
     if (was) return;
     strip.classList.add("enter");
@@ -467,6 +471,7 @@
 
   function closePlaces() {
     strip.hidden = true;
+    document.body.classList.remove("strip-open");
     toolEls.places.setAttribute("aria-pressed", "false");
     if (current && current.pin) current.pin.classList.remove("on");
     current = null;
@@ -547,7 +552,7 @@
       <div class="dock-body">
         <p><b>Pixel Amdavad</b> is an interactive isometric pixel-art map of Greater Ahmedabad, Gujarat — spanning from Motera Stadium and SVPI Airport in the north to Sarkhej Roza and Kankaria Lake in the south.</p>
         <h3>How it works</h3>
-        <p>Built from 88,900+ real OpenStreetMap building footprints, 37,000+ roads, Sabarmati Riverfront embankments, and hand-crafted isometric landmarks projected in UTM Zone 43N (<code>EPSG:32643</code>).</p>
+        <p>Rendered at 32,768 × 16,384 from 303,000+ Overture Maps &amp; OpenStreetMap building footprints, 37,000+ roads, Sabarmati Riverfront embankments, live VAAH/OpenSky skies, curved Metro geometry, and official AJL BRTS &amp; AMTS GTFS schedules in UTM Zone 43N (<code>EPSG:32643</code>).</p>
         <h3>Keyboard Shortcuts</h3>
         <div class="keys">
           <kbd>/</kbd><span>Search places, streets, or lat, lng</span>
@@ -566,7 +571,8 @@
         <ul>
           <li>Architecture &amp; viewer inspired by <a href="https://pixelchennai.com/" target="_blank" rel="noopener">Pixel Chennai</a> (@rcdexta, MIT) &amp; <a href="https://isometriccities.com/" target="_blank" rel="noopener">Isometric Cities</a>.</li>
           <li>Heritage &amp; food culture companion: <a href="https://www.iamdavad.com/" target="_blank" rel="noopener">I Amdavad</a>.</li>
-          <li>Map geometry © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</li>
+          <li>Buildings &amp; map geometry: <a href="https://overturemaps.org/" target="_blank" rel="noopener">Overture Maps</a> &amp; © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</li>
+          <li>BRTS &amp; AMTS schedules: <a href="https://github.com/croyla/amd-gtfs" target="_blank" rel="noopener">amd-gtfs</a> (AJL / AMTS GTFS). Live weather &amp; flights: AviationWeather (VAAH) &amp; <a href="https://opensky-network.org/" target="_blank" rel="noopener">OpenSky Network</a>.</li>
           <li>Deep-zoom engine: <a href="https://openseadragon.github.io/" target="_blank" rel="noopener">OpenSeadragon</a>.</li>
         </ul>
       </div>
@@ -796,6 +802,9 @@
 
   // Tool click handlers
   toolEls.places.addEventListener("click", () => (strip.hidden ? showPlaces() : closePlaces()));
+  toolEls.metro.addEventListener("click", () => window.icMetro?.toggle?.());
+  toolEls.bus.addEventListener("click", () => window.icBus?.toggle?.());
+  toolEls.flights.addEventListener("click", () => window.icFlights?.toggle?.());
   toolEls.labels.addEventListener("click", () => setLabels(!labelsOn));
   toolEls.layer.addEventListener("click", () => setLayer(!aiOn));
   toolEls.lang.addEventListener("click", () => setLang(lang === "en" ? "gu" : "en"));
@@ -818,9 +827,9 @@
   v.addHandler("canvas-click", (e) => {
     if (e.originalEvent?.target?.closest(".pin, .mem-pin")) return;
     if (window.paReport?.active || window.paMemories?.picking) return;
-    if (window.paFlights?.click?.(e.position)) return;
-    if (window.paMetro?.click?.(e.position)) return;
-    if (window.paBus?.click?.(e.position)) return;
+    if (window.icFlights?.click?.(e.position)) return;
+    if (window.icMetro?.click?.(e.position)) return;
+    if (window.icBus?.click?.(e.position)) return;
     if (!e.quick) return;
     if (dismissed) { dismissed = false; return; }
     const on = !document.body.classList.contains("focus");
@@ -847,6 +856,9 @@
     else if (k === "f" || k === "F") toolEls.full.click();
     else if (k === "Escape") {
       if (!results.hidden) results.hidden = true;
+      else if (window.icFlights?.leave?.()) return;
+      else if (window.icBus?.leave?.()) return;
+      else if (window.icMetro?.leave?.()) return;
       else if (!dock.hidden) closeDock();
       else if (!strip.hidden) closePlaces();
       else document.body.classList.remove("focus");
@@ -930,6 +942,21 @@
   beat();
   setInterval(beat, 30000);
   document.addEventListener("visibilitychange", beat);
+
+  window.icUi = {
+    dock: (mode, html) => showDock(html, mode),
+    clear: closeDock,
+    toast,
+    icon: (k) => ICONS[k] || "",
+    places: () => (D ? D.places : []),
+    fly: (x, y, zPxPerArtPx) => {
+      const it = baseItem();
+      const aw = it?.source?.dimensions?.x || 32768;
+      const cw = v.container.clientWidth || innerWidth;
+      flyTo(x, y, zPxPerArtPx * aw / cw);
+    },
+    flying: () => !!flight,
+  };
 
   window.paApp = {
     v,
