@@ -7,7 +7,25 @@
 
 const GH_PAGES_BASE = "https://bhargavmehta01.github.io/pixel-amdavad";
 const GH_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/main/site-tiles";
+const GH_WEB_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/main/web/public";
 const AMD_CENTER = { lat: 23.0772, lng: 72.6347 };
+
+const MIME_MAP = {
+  ".html": "text/html; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+};
+
+function mimeFor(path) {
+  const dot = path.lastIndexOf(".");
+  return dot >= 0 ? (MIME_MAP[path.slice(dot).toLowerCase()] || "application/octet-stream") : "application/octet-stream";
+}
 
 function jsonRes(data, status = 200, extraHeaders = {}) {
   return new Response(JSON.stringify(data), {
@@ -33,10 +51,10 @@ async function handleTileProxy(request, url, ctx) {
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
 
-  const path = url.pathname; // e.g. /tiles/amdavad_art_files/15/10_5.webp or /places/bhadra-fort.webp
+  const path = url.pathname;
   const origins = [
-    `${GH_PAGES_BASE}${path}`,
     `${GH_RAW_BASE}${path}`,
+    `${GH_PAGES_BASE}${path}`,
   ];
 
   for (const upstream of origins) {
@@ -46,7 +64,7 @@ async function handleTileProxy(request, url, ctx) {
       });
       if (resp.ok) {
         const headers = new Headers();
-        headers.set("content-type", path.endsWith(".webp") ? "image/webp" : (resp.headers.get("content-type") || "application/octet-stream"));
+        headers.set("content-type", path.endsWith(".webp") ? "image/webp" : mimeFor(path));
         headers.set("cache-control", "public, max-age=31536000, immutable");
         headers.set("access-control-allow-origin", "*");
         const out = new Response(resp.body, { status: 200, headers });
@@ -58,6 +76,34 @@ async function handleTileProxy(request, url, ctx) {
     }
   }
   return new Response("Not Found", { status: 404, headers: { "cache-control": "public, max-age=60" } });
+}
+
+async function handleAppAsset(request, url, ctx) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method Not Allowed", { status: 405 });
+  }
+  const assetPath = url.pathname === "/" ? "/index.html" : url.pathname;
+  if (!/^\/(index\.html|favicon\.svg|og\.jpg|[a-z0-9_.-]+\.(css|js|json))$/i.test(assetPath)) {
+    return new Response("Not Found", { status: 404 });
+  }
+  const cache = caches.default;
+  const cacheKey = new Request(`${url.origin}${assetPath}`, { method: "GET" });
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  const upstream = `${GH_WEB_RAW_BASE}${assetPath}`;
+  const resp = await fetch(upstream, { headers: { "user-agent": "PixelAmdavad-Worker/1.0" } });
+  if (!resp.ok) {
+    return new Response("Not Found", { status: 404 });
+  }
+  const isMedia = /\.(jpg|jpeg|png|webp|svg)$/i.test(assetPath);
+  const headers = new Headers();
+  headers.set("content-type", mimeFor(assetPath));
+  headers.set("cache-control", isMedia ? "public, max-age=86400" : "public, max-age=300");
+  headers.set("access-control-allow-origin", "*");
+  const out = new Response(resp.body, { status: 200, headers });
+  ctx.waitUntil(cache.put(cacheKey, out.clone()));
+  return out;
 }
 
 async function handlePresence(request, env) {
@@ -325,6 +371,6 @@ export default {
     if (env.ASSETS) {
       return env.ASSETS.fetch(request);
     }
-    return new Response("Not Found", { status: 404 });
+    return handleAppAsset(request, url, ctx);
   },
 };
