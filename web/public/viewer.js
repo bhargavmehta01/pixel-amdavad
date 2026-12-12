@@ -140,6 +140,7 @@
   }
 
   const dock = $(".dock");
+  dock.style.display = "none";
   const strip = $(".strip");
   const results = $("#results");
   const input = $("#q");
@@ -403,6 +404,7 @@
   function showDock(html) {
     const was = !dock.hidden;
     dock.innerHTML = html;
+    dock.style.display = "";
     dock.hidden = false;
     document.body.classList.add("dock-open");
     if (was) return;
@@ -412,6 +414,7 @@
 
   function closeDock() {
     dock.hidden = true;
+    dock.style.display = "none";
     document.body.classList.remove("dock-open");
     if (window.paTrails) window.paTrails.stopTour?.();
     writeUrl();

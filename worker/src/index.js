@@ -87,11 +87,11 @@ async function handleAppAsset(request, url, ctx) {
     return new Response("Not Found", { status: 404 });
   }
   const cache = caches.default;
-  const cacheKey = new Request(`${url.origin}${assetPath}?v=2`, { method: "GET" });
+  const cacheKey = new Request(`${url.origin}${assetPath}?v=3`, { method: "GET" });
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
 
-  const upstream = `${GH_WEB_RAW_BASE}${assetPath}`;
+  const upstream = `${GH_WEB_RAW_BASE}${assetPath}?v=3`;
   const resp = await fetch(upstream, { headers: { "user-agent": "PixelAmdavad-Worker/1.0" } });
   if (!resp.ok) {
     return new Response("Not Found", { status: 404 });
@@ -99,7 +99,10 @@ async function handleAppAsset(request, url, ctx) {
   const isMedia = /\.(jpg|jpeg|png|webp|svg)$/i.test(assetPath);
   const headers = new Headers();
   headers.set("content-type", mimeFor(assetPath));
-  headers.set("cache-control", isMedia ? "public, max-age=86400" : "public, max-age=300");
+  headers.set(
+    "cache-control",
+    assetPath === "/index.html" ? "no-cache, must-revalidate" : isMedia ? "public, max-age=86400" : "public, max-age=300"
+  );
   headers.set("access-control-allow-origin", "*");
   const out = new Response(resp.body, { status: 200, headers });
   ctx.waitUntil(cache.put(cacheKey, out.clone()));
