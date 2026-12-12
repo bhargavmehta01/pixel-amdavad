@@ -1,0 +1,955 @@
+/**
+ * Pixel Amdavad — Core OpenSeadragon Dual-Layer Deep-Zoom Viewer
+ * Inspired by pixelchennai.com (@rcdexta, MIT) with bilingual EN/GU support,
+ * Van Wijk & Nuij smooth camera flights, decluttered pins, search, and presence.
+ */
+(() => {
+  const $ = (s, el = document) => el.querySelector(s);
+  const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const store = {
+    get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+  };
+
+  const I18N = {
+    en: {
+      searchPh: "Search places, pols, food, roads or lat, lng",
+      places: "Places",
+      trails: "Trails",
+      metro: "Metro",
+      bus: "BRTS",
+      flights: "Flights",
+      mood: "Mood",
+      eras: "Eras",
+      memories: "Memories",
+      labels: "Labels",
+      layer: "Blueprint",
+      share: "Share",
+      report: "Report",
+      about: "About",
+      lang: "ગુજ",
+      full: "Full",
+      allCats: "All",
+      openNow: "Open now (IST)",
+      closedNow: "Closed now",
+      center: "Center here",
+      copied: "Link copied to clipboard",
+      focusHint: "Focus mode — click the map again to bring controls back",
+      hereNow: "here now",
+      visitor: "visitor",
+      visitors: "visitors",
+      close: "Close",
+      aboutH: "About Pixel Amdavad",
+      aboutSub: "પિક્સેલ અમદાવાદ",
+      noResults: "No matching place, street, or landmark found.",
+      outsidePrefix: "Outside map bounds · ",
+    },
+    gu: {
+      searchPh: "સ્થળ, પોળ, ખાણીપીણી, રસ્તો અથવા lat, lng શોધો",
+      places: "સ્થળો",
+      trails: "હેરિટેજ પથ",
+      metro: "મેટ્રો",
+      bus: "BRTS",
+      flights: "ફ્લાઇટ્સ",
+      mood: "માહોલ",
+      eras: "યુગ",
+      memories: "યાદો",
+      labels: "નામો",
+      layer: "બ્લુપ્રિન્ટ",
+      share: "શેર",
+      report: "સૂચન",
+      about: "માહિતી",
+      lang: "EN",
+      full: "પૂર્ણ",
+      allCats: "બધા",
+      openNow: "અત્યારે ખુલ્લું છે (IST)",
+      closedNow: "અત્યારે બંધ છે",
+      center: "કેન્દ્રિત કરો",
+      copied: "લિંક કોપી થઈ ગઈ",
+      focusHint: "ફોકસ મોડ — મેનૂ પાછું લાવવા નકશા પર ક્લિક કરો",
+      hereNow: "અહીં છે",
+      visitor: "મુલાકાતી",
+      visitors: "મુલાકાતીઓ",
+      close: "બંધ કરો",
+      aboutH: "પિક્સેલ અમદાવાદ વિશે",
+      aboutSub: "Pixel Amdavad",
+      noResults: "કોઈ સ્થળ કે રસ્તો મળ્યો નહીં.",
+      outsidePrefix: "નકશાની બહાર · ",
+    },
+  };
+
+  const urlQ = new URLSearchParams(location.search);
+  let lang = urlQ.get("lang") || store.get("pa-lang") || (navigator.language?.startsWith("gu") ? "gu" : "en");
+  if (lang !== "en" && lang !== "gu") lang = "en";
+  document.documentElement.lang = lang;
+
+  const t = (k) => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
+  const pname = (p) => (lang === "gu" && p.gu ? p.gu : p.name);
+  const pother = (p) => (lang === "gu" ? p.name : p.gu || "");
+
+  const ICONS = {
+    places: '<svg viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 1 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>',
+    trails: '<svg viewBox="0 0 24 24"><path d="M4 18c4-2 4-8 8-8s4 6 8 4"/><circle cx="4" cy="18" r="2"/><circle cx="20" cy="14" r="2"/></svg>',
+    metro: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 12h14M8 21l2-3M16 21l-2-3"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/></svg>',
+    bus: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="14" rx="2"/><path d="M4 11h16M7 20v-2M17 20v-2"/></svg>',
+    flights: '<svg viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>',
+    mood: '<svg viewBox="0 0 24 24"><path d="M12 3l6 6-6 9-6-9z"/><path d="M12 18c0 2 1 3 3 3"/></svg>',
+    eras: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    memories: '<svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
+    labels: '<svg viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>',
+    layer: '<svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
+    share: '<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>',
+    report: '<svg viewBox="0 0 24 24"><path d="M4 21V4h11l-1 4 4 2-4 2v4H4"/></svg>',
+    about: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
+    full: '<svg viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>',
+    x: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>',
+    left: '<svg viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></svg>',
+    right: '<svg viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>',
+  };
+
+  const TOOLS = [
+    ["places", "P"],
+    ["trails", "W"],
+    ["metro", "M"],
+    ["bus", "B"],
+    ["flights", "T"],
+    ["mood", "G"],
+    ["eras", "E"],
+    ["memories", ""],
+    ["labels", "N"],
+    ["layer", "L"],
+    ["lang", ""],
+    ["share", ""],
+    ["report", ""],
+    ["full", "F"],
+    ["about", ""],
+  ];
+
+  const toolsNav = $(".tools");
+  const toolEls = {};
+  for (const [id, key] of TOOLS) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tool";
+    b.dataset.tool = id;
+    b.title = key ? `${t(id)} (${key})` : t(id);
+    b.innerHTML = `${ICONS[id] || ""}<span>${t(id)}</span>`;
+    toolsNav.appendChild(b);
+    toolEls[id] = b;
+  }
+
+  const dock = $(".dock");
+  const strip = $(".strip");
+  const results = $("#results");
+  const input = $("#q");
+  input.placeholder = t("searchPh");
+
+  const v = OpenSeadragon({
+    id: "map",
+    showNavigationControl: false,
+    gestureSettingsMouse: { clickToZoom: false, dblClickToZoom: true },
+    gestureSettingsTouch: { pinchToZoom: true },
+    animationTime: 0.7,
+    blendTime: 0.15,
+    maxZoomPixelRatio: 4,
+    minZoomImageRatio: 0.65,
+    constrainDuringPan: true,
+    visibilityRatio: 0.75,
+    tileSources: {
+      Image: {
+        xmlns: "http://schemas.microsoft.com/deepzoom/2008",
+        Url: "/tiles/amdavad_art_files/",
+        Format: "webp",
+        Overlap: "0",
+        TileSize: "512",
+        Size: { Width: "20480", Height: "10240" },
+      },
+    },
+  });
+
+  let D = null;
+  let S = null;
+  let opened = false;
+  let aiOn = true; // true = painted art, false = blueprint
+  let labelsOn = store.get("pa-labels") !== "off";
+  let current = null;
+  let activeCat = "all";
+  let activeEpoch = "all";
+  let spotPin = null;
+
+  const baseItem = () => v.world.getItemAt(0);
+  const planItem = () => v.world.getItemAt(1);
+
+  v.addTiledImage({
+    tileSource: {
+      Image: {
+        xmlns: "http://schemas.microsoft.com/deepzoom/2008",
+        Url: "/tiles/amdavad_plan_files/",
+        Format: "webp",
+        Overlap: "0",
+        TileSize: "512",
+        Size: { Width: "20480", Height: "10240" },
+      },
+    },
+    opacity: 0,
+  });
+
+  function ll2px(lon, lat) {
+    if (!D || !D.geo) return [10240, 5120];
+    const g = D.geo;
+    const dl = lon - g.c0[0];
+    const da = lat - g.c0[1];
+    const vec = [1, dl, da, dl * dl, dl * da, da * da];
+    const dot = (c) => c.reduce((acc, w, i) => acc + w * vec[i], 0);
+    return [dot(g.fx), dot(g.fy)];
+  }
+
+  function px2ll(x, y) {
+    if (!D || !D.geo) return [72.58, 23.026];
+    const g = D.geo;
+    const dx = (x - g.p0[0]) / 10000;
+    const dy = (y - g.p0[1]) / 10000;
+    const vec = [1, dx, dy, dx * dx, dx * dy, dy * dy];
+    const dot = (c) => c.reduce((acc, w, i) => acc + w * vec[i], 0);
+    return [dot(g.glo), dot(g.gla)];
+  }
+
+  function centre() {
+    const it = baseItem();
+    if (!it) return [10240, 5120, 1];
+    const pt = it.viewportToImageCoordinates(v.viewport.getCenter(true));
+    return [pt.x, pt.y, v.viewport.getZoom(true)];
+  }
+
+  let flight = 0;
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  const stopFly = () => { cancelAnimationFrame(flight); flight = 0; };
+
+  function glide(c1, w1) {
+    const c0 = v.viewport.getCenter(true);
+    const w0 = 1 / v.viewport.getZoom(true);
+    const R = 1.42, R2 = R * R;
+    const dx = c1.x - c0.x, dy = c1.y - c0.y, d = Math.hypot(dx, dy);
+    let S_arc, at;
+    if (d * R2 < 1e-6 * w0) {
+      S_arc = Math.log(w1 / w0) / R;
+      at = (t) => [t, w0 * Math.exp(R * t * S_arc)];
+    } else {
+      const r = (w, k) => {
+        const b = (w1 * w1 - w0 * w0 + k * R2 * R2 * d * d) / (2 * w * R2 * d);
+        return Math.log(Math.sqrt(b * b + 1) - b);
+      };
+      const r0 = r(w0, 1), r1 = r(w1, -1);
+      const ch = Math.cosh(r0), sh = Math.sinh(r0);
+      S_arc = (r1 - r0) / R;
+      at = (t) => {
+        const q = R * t * S_arc + r0;
+        return [(w0 / (R2 * d)) * (ch * Math.tanh(q) - sh), (w0 * ch) / Math.cosh(q)];
+      };
+    }
+    const ms = Math.max(900, Math.min(3400, Math.abs(S_arc) * 760));
+    const t0 = performance.now();
+    const ease = (t) => 0.5 - Math.cos(Math.PI * t) / 2;
+    const step = (now) => {
+      const u_t = Math.min(1, (now - t0) / ms);
+      const [u, w] = u_t < 1 ? at(ease(u_t)) : [1, w1];
+      v.viewport.zoomTo(1 / w, null, true);
+      v.viewport.panTo(new OpenSeadragon.Point(c0.x + u * dx, c0.y + u * dy), true);
+      flight = u_t < 1 ? requestAnimationFrame(step) : 0;
+    };
+    flight = requestAnimationFrame(step);
+  }
+
+  for (const ev of ["canvas-press", "canvas-scroll", "canvas-pinch", "canvas-key"]) {
+    v.addHandler(ev, stopFly);
+  }
+
+  function flyTo(x, y, z = 4.2, instant = false) {
+    const it = baseItem();
+    if (!it) return;
+    const pt = it.imageToViewportCoordinates(x, y);
+    const W = v.container.clientWidth || innerWidth;
+    const dw = innerWidth > 720 && !dock.hidden ? 370 : 0;
+    const sh = !strip.hidden ? strip.offsetHeight + 12 : 0;
+    const c = new OpenSeadragon.Point(pt.x - dw / 2 / (z * W), pt.y + sh / 2 / (z * W));
+    stopFly();
+    if (!instant && !calm.matches) return glide(c, 1 / z);
+    v.viewport.zoomTo(z, null, instant);
+    v.viewport.panTo(c, instant);
+  }
+
+  // Pixel art crispness: smooth when zoomed out, hard-edged pixel grid when zoomed in
+  let smoothing = null;
+  function updateSmooth() {
+    const it = baseItem();
+    if (!it) return;
+    const want = it.viewportToImageZoom(v.viewport.getZoom(true)) * devicePixelRatio < 0.99;
+    if (want !== smoothing) {
+      smoothing = want;
+      v.drawer.setImageSmoothingEnabled(want);
+    }
+  }
+  v.addHandler("zoom", updateSmooth);
+
+  // Toast
+  let toastT = 0;
+  function toast(msg, ms = 2400) {
+    const el = $(".toast");
+    el.textContent = msg;
+    el.classList.add("show");
+    clearTimeout(toastT);
+    toastT = setTimeout(() => el.classList.remove("show"), ms);
+  }
+
+  // IST Open/Close check
+  function istHour() {
+    const now = new Date();
+    const utcMin = now.getUTCHours() * 60 + now.getUTCMinutes();
+    const istMin = (utcMin + 330) % 1440;
+    const dayUtc = now.getUTCDay();
+    const dayShift = utcMin + 330 >= 1440 ? 1 : 0;
+    const istDay = (dayUtc + dayShift + 6) % 7; // 0=Mon..6=Sun
+    return { hour: istMin / 60, day: istDay };
+  }
+
+  function isOpenNow(p) {
+    if (p.openH === 0 && p.closeH === 24) return true;
+    const { hour, day } = istHour();
+    if (Array.isArray(p.closedDays) && p.closedDays.includes(day)) return false;
+    if (p.closeH > p.openH) return hour >= p.openH && hour < p.closeH;
+    return hour >= p.openH || hour < p.closeH; // crosses midnight (e.g. Manek Chowk)
+  }
+
+  // Road labels & decluttered pins
+  const roadLayer = document.createElement("div");
+  roadLayer.className = "roads";
+  $("#map").appendChild(roadLayer);
+  const roadEls = new Map();
+  const TIER_ZOOM = [1.4, 2.8, 5.2];
+  const PRI = { heritage: 0, waterfront: 1, food: 1, landmarks: 1, areas: 2 };
+
+  function drawRoads(kept) {
+    const show = new Map();
+    if (labelsOn && D && D.roads && opened) {
+      const z = centre()[2];
+      const it = baseItem();
+      const W = innerWidth, H = innerHeight;
+      D.roads.forEach((r, i) => {
+        if (z < TIER_ZOOM[r[6]]) return;
+        const p = v.viewport.pixelFromPoint(it.imageToViewportCoordinates(r[2], r[3]), true);
+        if (p.x < -80 || p.x > W + 80 || p.y < -30 || p.y > H + 30) return;
+        const text = lang === "gu" && r[1] ? r[1] : r[0];
+        const w = text.length * 7.6 + 16, h = 18;
+        const rad = (r[4] * Math.PI) / 180;
+        const c = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad));
+        const bw = (w * c + h * sn) / 2 + 8, bh = (w * sn + h * c) / 2 + 6;
+        const box = [p.x - bw, p.y - bh, p.x + bw, p.y + bh];
+        if (kept.some((k) => box[0] < k[2] && box[2] > k[0] && box[1] < k[3] && box[3] > k[1])) return;
+        kept.push(box);
+        show.set(i, [p, r, text]);
+      });
+    }
+    for (const [i, el] of roadEls) {
+      if (!show.has(i)) { el.remove(); roadEls.delete(i); }
+    }
+    for (const [i, [p, r, text]] of show) {
+      let el = roadEls.get(i);
+      if (!el) {
+        el = document.createElement("span");
+        el.className = "road";
+        roadLayer.appendChild(el);
+        roadEls.set(i, el);
+      }
+      el.textContent = text;
+      el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%) rotate(${r[4]}deg)`;
+    }
+  }
+
+  let declT = 0;
+  function declutter() {
+    if (!D || !D.places[0]?.pin) return;
+    const kept = [];
+    const order = [...D.places].sort((a, b) => (b === current) - (a === current) || PRI[a.cat] - PRI[b.cat] || a.n - b.n);
+    for (const p of order) {
+      const matchEpoch = activeEpoch === "all" || p.epoch === activeEpoch;
+      const matchCat = activeCat === "all" || p.cat === activeCat;
+      p.pin.classList.toggle("dim", !(matchEpoch && matchCat));
+      const r = p.pin.getBoundingClientRect();
+      const box = [r.left - 3, r.top - 3, r.right + 3, r.bottom + 3];
+      const hit = p !== current && kept.some((k) => box[0] < k[2] && box[2] > k[0] && box[1] < k[3] && box[3] > k[1]);
+      p.pin.classList.toggle("hide", hit);
+      if (!hit) kept.push(box);
+    }
+    drawRoads(kept);
+  }
+  v.addHandler("update-viewport", () => {
+    cancelAnimationFrame(declT);
+    declT = requestAnimationFrame(declutter);
+    updateMini();
+  });
+
+  // URL Sync
+  function writeUrl() {
+    if (!D || !opened) return;
+    const [x, y, z] = centre();
+    const [lon, lat] = px2ll(x, y);
+    const next = current ? `#${current.slug}` : `?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}&zoom=${z.toFixed(2)}`;
+    history.replaceState(null, "", location.pathname + next);
+  }
+  v.addHandler("animation-finish", writeUrl);
+
+  // Dock helpers
+  function showDock(html) {
+    const was = !dock.hidden;
+    dock.innerHTML = html;
+    dock.hidden = false;
+    if (was) return;
+    dock.classList.add("enter");
+    requestAnimationFrame(() => requestAnimationFrame(() => dock.classList.remove("enter")));
+  }
+
+  function closeDock() {
+    dock.hidden = true;
+    if (window.paTrails) window.paTrails.stopTour?.();
+    writeUrl();
+  }
+  dock.addEventListener("click", (e) => {
+    if (e.target.closest('[data-act="close"]')) closeDock();
+  });
+
+  // Places Strip
+  function renderStrip() {
+    if (!D) return;
+    const cats = [["all", t("allCats")], ...Object.entries(D.cats).map(([k, v]) => [k, lang === "gu" ? v[1] : v[0]])];
+    const items = D.places.filter((p) => (activeCat === "all" || p.cat === activeCat) && (activeEpoch === "all" || p.epoch === activeEpoch));
+
+    strip.innerHTML = `
+      <div class="strip-filters">
+        ${cats.map(([k, label]) => `<button type="button" class="cat-pill ${activeCat === k ? "on" : ""}" data-cat="${k}">${esc(label)}</button>`).join("")}
+      </div>
+      <div class="strip-inner">
+        <button class="strip-go" type="button" data-dir="-1" aria-label="Earlier">${ICONS.left}</button>
+        <ol class="strip-row">
+          ${items.map((p) => `
+            <li>
+              <button class="pc" type="button" data-n="${p.n}" aria-current="${current && current.n === p.n ? "true" : "false"}">
+                <img src="${esc(p.img)}" alt="${esc(pname(p))}" loading="lazy" width="72" height="54">
+                <span class="pc-t">
+                  <span class="num">#${p.n} · ${esc(p.era)}</span>
+                  <b>${esc(pname(p))}</b>
+                  <span>${esc(pother(p))}</span>
+                </span>
+              </button>
+            </li>
+          `).join("")}
+        </ol>
+        <button class="strip-go" type="button" data-dir="1" aria-label="Later">${ICONS.right}</button>
+      </div>
+    `;
+  }
+
+  function showPlaces() {
+    if (!D) return;
+    renderStrip();
+    const was = !strip.hidden;
+    strip.hidden = false;
+    toolEls.places.setAttribute("aria-pressed", "true");
+    if (was) return;
+    strip.classList.add("enter");
+    requestAnimationFrame(() => requestAnimationFrame(() => strip.classList.remove("enter")));
+  }
+
+  function closePlaces() {
+    strip.hidden = true;
+    toolEls.places.setAttribute("aria-pressed", "false");
+    if (current && current.pin) current.pin.classList.remove("on");
+    current = null;
+    writeUrl();
+  }
+
+  strip.addEventListener("click", (e) => {
+    const catBtn = e.target.closest(".cat-pill");
+    if (catBtn) {
+      activeCat = catBtn.dataset.cat;
+      renderStrip();
+      declutter();
+      return;
+    }
+    const go = e.target.closest(".strip-go");
+    if (go) {
+      const row = $(".strip-row", strip);
+      row.scrollBy({ left: +go.dataset.dir * row.clientWidth * 0.75, behavior: "smooth" });
+      return;
+    }
+    const card = e.target.closest(".pc");
+    if (card) {
+      const p = D.places.find((pl) => pl.n === +card.dataset.n);
+      if (p) openPlace(p);
+    }
+  });
+
+  strip.addEventListener("wheel", (e) => {
+    const row = $(".strip-row", strip);
+    if (row && Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      row.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  }, { passive: false });
+
+  function openPlace(p, instant = false, zOverride = null) {
+    if (!p) return;
+    if (current && current.pin) current.pin.classList.remove("on");
+    current = p;
+    if (p.pin) p.pin.classList.add("on");
+    if (!strip.hidden) {
+      $$(".pc", strip).forEach((el) => el.setAttribute("aria-current", +el.dataset.n === p.n ? "true" : "false"));
+    }
+    const open = isOpenNow(p);
+    const z = zOverride || Math.max(3.2, (p.zoom || 1) * 4.8);
+    showDock(`
+      <div class="dock-h">
+        <h2>${esc(pname(p))}<span>${esc(pother(p))} · ${esc(p.area)}</span></h2>
+        <button class="icon-btn" type="button" data-act="close" aria-label="${t("close")}">${ICONS.x}</button>
+      </div>
+      <div class="dock-body">
+        <img class="place-hero" src="${esc(p.img)}" alt="${esc(pname(p))}">
+        <div class="meta-badges">
+          <span class="badge era">${esc(p.era)}</span>
+          <span class="badge ${open ? "open" : "closed"}">${open ? t("openNow") : t("closedNow")}</span>
+        </div>
+        <p style="font-weight:600;color:#fff5e6">${esc(p.highlight)}</p>
+        <p>${esc(lang === "gu" && p.blurbGu ? p.blurbGu : p.blurb)}</p>
+        <div class="dock-actions">
+          <button type="button" class="btn primary" id="dock-center">${t("center")}</button>
+          <button type="button" class="btn" id="dock-share">${t("share")}</button>
+        </div>
+      </div>
+    `);
+    $("#dock-center")?.addEventListener("click", () => flyTo(p.x, p.y, z));
+    $("#dock-share")?.addEventListener("click", shareCurrent);
+    flyTo(p.x, p.y, z, instant);
+    declutter();
+    writeUrl();
+  }
+
+  function showAbout() {
+    showDock(`
+      <div class="dock-h">
+        <h2>${t("aboutH")}<span>${t("aboutSub")}</span></h2>
+        <button class="icon-btn" type="button" data-act="close" aria-label="${t("close")}">${ICONS.x}</button>
+      </div>
+      <div class="dock-body">
+        <p><b>Pixel Amdavad</b> is an interactive isometric pixel-art map of Greater Ahmedabad, Gujarat — spanning from Motera Stadium and SVPI Airport in the north to Sarkhej Roza and Kankaria Lake in the south.</p>
+        <h3>How it works</h3>
+        <p>Built from 88,900+ real OpenStreetMap building footprints, 37,000+ roads, Sabarmati Riverfront embankments, and hand-crafted isometric landmarks projected in UTM Zone 43N (<code>EPSG:32643</code>).</p>
+        <h3>Keyboard Shortcuts</h3>
+        <div class="keys">
+          <kbd>/</kbd><span>Search places, streets, or lat, lng</span>
+          <kbd>P</kbd><span>Toggle Places strip</span>
+          <kbd>W</kbd><span>Heritage Walks &amp; Food Trails</span>
+          <kbd>M</kbd><span>Ahmedabad Metro (Blue &amp; Red Lines)</span>
+          <kbd>B</kbd><span>BRTS Janmarg Buses</span>
+          <kbd>T</kbd><span>Live &amp; Scheduled AMD Airport Flights</span>
+          <kbd>G</kbd><span>Cycle Moods: Daylight / Night / Uttarayan</span>
+          <kbd>E</kbd><span>1411–2026 Era Timeline</span>
+          <kbd>L</kbd><span>Toggle Pixel-Art vs Blueprint layer</span>
+          <kbd>N</kbd><span>Toggle Place &amp; Road Labels</span>
+          <kbd>F</kbd><span>Fullscreen</span>
+        </div>
+        <h3>Credits &amp; Companions</h3>
+        <ul>
+          <li>Architecture &amp; viewer inspired by <a href="https://pixelchennai.com/" target="_blank" rel="noopener">Pixel Chennai</a> (@rcdexta, MIT) &amp; <a href="https://isometriccities.com/" target="_blank" rel="noopener">Isometric Cities</a>.</li>
+          <li>Heritage &amp; food culture companion: <a href="https://www.iamdavad.com/" target="_blank" rel="noopener">I Amdavad</a>.</li>
+          <li>Map geometry © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.</li>
+          <li>Deep-zoom engine: <a href="https://openseadragon.github.io/" target="_blank" rel="noopener">OpenSeadragon</a>.</li>
+        </ul>
+      </div>
+    `);
+  }
+
+  // Minimap
+  const mini = $(".mini");
+  function initMini() {
+    if (!D || !D.mini) return;
+    $("img", mini).src = D.mini.img;
+    mini.hidden = false;
+  }
+
+  function updateMini() {
+    if (!D || !D.mini || mini.hidden || !opened) return;
+    const it = baseItem();
+    if (!it) return;
+    const b = v.viewport.getBounds(true);
+    const imgCorners = [
+      it.viewportToImageCoordinates(b.x, b.y),
+      it.viewportToImageCoordinates(b.x + b.width, b.y),
+      it.viewportToImageCoordinates(b.x + b.width, b.y + b.height),
+      it.viewportToImageCoordinates(b.x, b.y + b.height),
+    ];
+    const [e0, e1] = D.mini.e;
+    const [n0, n1] = D.mini.n;
+    const mw = mini.clientWidth - 10;
+    const mh = mini.clientHeight - 10;
+    // Approximate UTM via px2ll + linear bbox mapping
+    const [wLon, sLat, eLon, nLat] = D.geo.bbox;
+    const pts = imgCorners.map((c) => {
+      const [lon, lat] = px2ll(c.x, c.y);
+      const u = ((lon - wLon) / (eLon - wLon)) * mw;
+      const v_y = (1 - (lat - sLat) / (nLat - sLat)) * mh;
+      return `${u.toFixed(1)},${v_y.toFixed(1)}`;
+    });
+    $("polygon", mini).setAttribute("points", pts.join(" "));
+  }
+
+  mini.addEventListener("click", (e) => {
+    if (!D) return;
+    const r = mini.getBoundingClientRect();
+    const u = (e.clientX - r.left - 5) / (r.width - 10);
+    const v_y = 1 - (e.clientY - r.top - 5) / (r.height - 10);
+    const [wLon, sLat, eLon, nLat] = D.geo.bbox;
+    const lon = wLon + Math.max(0, Math.min(1, u)) * (eLon - wLon);
+    const lat = sLat + Math.max(0, Math.min(1, v_y)) * (nLat - sLat);
+    const [x, y] = ll2px(lon, lat);
+    flyTo(x, y, Math.max(2.6, centre()[2]));
+  });
+
+  // Search
+  let hits = [];
+  let sel = 0;
+
+  function loadSearch() {
+    if (S) return Promise.resolve(S);
+    return fetch("/search_data.json").then((r) => r.json()).then((d) => { S = d; return d; });
+  }
+
+  function norm(s) {
+    return String(s || "").toLowerCase().normalize("NFKD");
+  }
+
+  function runSearch(qStr) {
+    const q = qStr.trim();
+    if (!q) {
+      results.hidden = true;
+      return;
+    }
+    const coordMatch = q.match(/^\s*(-?\d+\.\d+)\s*[,\s]\s*(-?\d+\.\d+)\s*$/);
+    if (coordMatch) {
+      const a = parseFloat(coordMatch[1]), b = parseFloat(coordMatch[2]);
+      const [lat, lng] = a < 40 ? [a, b] : [b, a];
+      const [x, y] = ll2px(lng, lat);
+      hits = [{ kind: "coord", label: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, sub: "Coordinates", x, y }];
+      sel = 0;
+      renderResults();
+      return;
+    }
+
+    const nq = norm(q);
+    const out = [];
+    for (const p of D.places) {
+      if (norm(p.name).includes(nq) || norm(p.gu).includes(nq) || norm(p.area).includes(nq) || norm(p.highlight).includes(nq)) {
+        out.push({ kind: "place", label: pname(p), sub: pother(p) || p.area, place: p });
+      }
+    }
+    if (S) {
+      for (const a of S.areas) {
+        if (norm(a[0]).includes(nq) || norm(a[1]).includes(nq)) {
+          out.push({ kind: "area", label: lang === "gu" && a[1] ? a[1] : a[0], sub: a[2], x: a[3], y: a[4] });
+        }
+        if (out.length > 22) break;
+      }
+      for (const st of S.streets) {
+        if (norm(st[0]).includes(nq) || norm(st[1]).includes(nq)) {
+          out.push({ kind: "street", label: lang === "gu" && st[1] ? st[1] : st[0], sub: st[5] || "road", x: st[3], y: st[4] });
+        }
+        if (out.length > 32) break;
+      }
+      for (const poi of S.pois) {
+        if (norm(poi[0]).includes(nq) || norm(poi[1]).includes(nq)) {
+          out.push({ kind: "poi", label: lang === "gu" && poi[1] ? poi[1] : poi[0], sub: poi[2], x: poi[3], y: poi[4] });
+        }
+        if (out.length > 40) break;
+      }
+      for (const o of S.outside) {
+        if (norm(o[0]).includes(nq) || norm(o[1]).includes(nq)) {
+          out.push({ kind: "outside", label: lang === "gu" && o[1] ? o[1] : o[0], sub: `${t("outsidePrefix")}${o[2]}` });
+        }
+      }
+    }
+    hits = out.slice(0, 14);
+    sel = 0;
+    renderResults();
+  }
+
+  function renderResults() {
+    results.hidden = false;
+    if (!hits.length) {
+      results.innerHTML = `<div class="empty">${t("noResults")}</div>`;
+      return;
+    }
+    results.innerHTML = hits.map((h, i) => `
+      <button type="button" class="row ${i === sel ? "sel" : ""}" data-i="${i}">
+        <span><b>${esc(h.label)}</b></span>
+        <small>${esc(h.sub)}</small>
+      </button>
+    `).join("");
+  }
+
+  function pickHit(h) {
+    if (!h) return;
+    results.hidden = true;
+    input.blur();
+    if (h.kind === "outside") {
+      toast(`${h.label} — ${h.sub}`, 4000);
+      return;
+    }
+    if (h.kind === "place") {
+      openPlace(h.place);
+      return;
+    }
+    flyTo(h.x, h.y, 4.8);
+    toast(h.label);
+  }
+
+  input.addEventListener("focus", () => loadSearch().then(() => { if (input.value) runSearch(input.value); }));
+  input.addEventListener("input", () => loadSearch().then(() => runSearch(input.value)));
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      if (!hits.length) return;
+      sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length;
+      renderResults();
+    } else if (e.key === "Escape") {
+      results.hidden = true;
+      input.blur();
+    }
+  });
+  $(".search").addEventListener("submit", (e) => { e.preventDefault(); pickHit(hits[sel] || hits[0]); });
+  results.addEventListener("click", (e) => {
+    const r = e.target.closest(".row");
+    if (r) pickHit(hits[+r.dataset.i]);
+  });
+
+  // Share
+  async function shareCurrent() {
+    const [x, y, z] = centre();
+    const [lon, lat] = px2ll(x, y);
+    const url = location.origin + location.pathname + (current ? `#${current.slug}` : `?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}&zoom=${z.toFixed(2)}`);
+    try {
+      await navigator.clipboard.writeText(url);
+      toast(t("copied"));
+    } catch {
+      toast(url, 4000);
+    }
+  }
+
+  // Layer & Labels & Language
+  function setLayer(painted) {
+    aiOn = painted;
+    const p = planItem();
+    const b = baseItem();
+    if (p && b) {
+      p.setOpacity(painted ? 0 : 1);
+      b.setOpacity(painted ? 1 : 0);
+    }
+    toolEls.layer.setAttribute("aria-pressed", String(!painted));
+  }
+
+  function setLabels(on) {
+    labelsOn = on;
+    store.set("pa-labels", on ? "on" : "off");
+    document.body.classList.toggle("labels", on);
+    toolEls.labels.setAttribute("aria-pressed", String(on));
+    declutter();
+  }
+
+  function setLang(next) {
+    lang = next;
+    store.set("pa-lang", next);
+    document.documentElement.lang = next;
+    input.placeholder = t("searchPh");
+    for (const [id, key] of TOOLS) {
+      const b = toolEls[id];
+      b.title = key ? `${t(id)} (${key})` : t(id);
+      const sp = $("span", b);
+      if (sp) sp.textContent = t(id);
+    }
+    if (D) {
+      D.places.forEach((p) => {
+        if (p.pin) {
+          $(".nm", p.pin).textContent = pname(p);
+          p.pin.title = pname(p);
+        }
+      });
+      if (!strip.hidden) renderStrip();
+      if (current && !dock.hidden) openPlace(current, true);
+      declutter();
+    }
+    window.dispatchEvent(new CustomEvent("pa-lang-change", { detail: { lang } }));
+  }
+
+  // Tool click handlers
+  toolEls.places.addEventListener("click", () => (strip.hidden ? showPlaces() : closePlaces()));
+  toolEls.labels.addEventListener("click", () => setLabels(!labelsOn));
+  toolEls.layer.addEventListener("click", () => setLayer(!aiOn));
+  toolEls.lang.addEventListener("click", () => setLang(lang === "en" ? "gu" : "en"));
+  toolEls.share.addEventListener("click", shareCurrent);
+  toolEls.about.addEventListener("click", () => (dock.hidden ? showAbout() : closeDock()));
+  toolEls.full.addEventListener("click", () => {
+    if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.();
+  });
+
+  // Focus Mode & Keyboard shortcuts
+  let dismissed = false;
+  document.addEventListener("pointerdown", (e) => {
+    if (!e.target.closest(".topright")) {
+      dismissed = !results.hidden || document.activeElement === input;
+      results.hidden = true;
+    }
+  });
+
+  v.addHandler("canvas-click", (e) => {
+    if (e.originalEvent?.target?.closest(".pin, .mem-pin")) return;
+    if (window.paReport?.active || window.paMemories?.picking) return;
+    if (window.paFlights?.click?.(e.position)) return;
+    if (window.paMetro?.click?.(e.position)) return;
+    if (window.paBus?.click?.(e.position)) return;
+    if (!e.quick) return;
+    if (dismissed) { dismissed = false; return; }
+    const on = !document.body.classList.contains("focus");
+    document.body.classList.toggle("focus", on);
+    if (on && !store.get("pa-focus-tip")) {
+      store.set("pa-focus-tip", "1");
+      toast(t("focusHint"), 3000);
+    }
+  });
+
+  addEventListener("keydown", (e) => {
+    if (e.target.matches("input, textarea, select") || e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key;
+    if (k === "/") { e.preventDefault(); input.focus(); }
+    else if (k === "p" || k === "P") toolEls.places.click();
+    else if (k === "w" || k === "W") toolEls.trails.click();
+    else if (k === "m" || k === "M") toolEls.metro.click();
+    else if (k === "b" || k === "B") toolEls.bus.click();
+    else if (k === "t" || k === "T") toolEls.flights.click();
+    else if (k === "g" || k === "G") toolEls.mood.click();
+    else if (k === "e" || k === "E") toolEls.eras.click();
+    else if (k === "n" || k === "N") toolEls.labels.click();
+    else if (k === "l" || k === "L") toolEls.layer.click();
+    else if (k === "f" || k === "F") toolEls.full.click();
+    else if (k === "Escape") {
+      if (!results.hidden) results.hidden = true;
+      else if (!dock.hidden) closeDock();
+      else if (!strip.hidden) closePlaces();
+      else document.body.classList.remove("focus");
+    }
+  });
+
+  // Boot once OpenSeadragon opens & viewer_data.json loads
+  function ready() {
+    if (!D || !opened) return;
+    const it = baseItem();
+    for (const p of D.places) {
+      const el = document.createElement("div");
+      el.className = "pin";
+      el.title = pname(p);
+      el.innerHTML = `<span class="b"><span>${p.n}</span><em class="nm">${esc(pname(p))}</em></span><i></i>`;
+      v.addOverlay({ element: el, location: it.imageToViewportCoordinates(p.x, p.y), placement: OpenSeadragon.Placement.BOTTOM });
+      new OpenSeadragon.MouseTracker({ element: el, clickHandler: () => openPlace(p) });
+      p.pin = el;
+    }
+
+    setLabels(labelsOn);
+    initMini();
+
+    const hash = decodeURIComponent(location.hash.slice(1));
+    const lat = parseFloat(urlQ.get("lat"));
+    const lng = parseFloat(urlQ.get("lng"));
+    const z = parseFloat(urlQ.get("zoom"));
+    const hit = hash && D.places.find((p) => p.slug === hash || p.slug.startsWith(hash));
+
+    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+      const [x, y] = ll2px(lng, lat);
+      flyTo(x, y, Number.isFinite(z) ? z : 3.5, true);
+    } else if (hit) {
+      openPlace(hit, true);
+    } else {
+      // Land on an iconic Amdavad focal point
+      const featured = ["atal-bridge", "sidi-saiyyed-mosque", "bhadra-fort", "kankaria-lake", "sabarmati-ashram"];
+      const pick = D.places.find((p) => p.slug === featured[Math.floor(Math.random() * featured.length)]) || D.places[0];
+      showPlaces();
+      flyTo(pick.x, pick.y, 2.8, true);
+    }
+    declutter();
+    updateMini();
+    updateSmooth();
+    window.dispatchEvent(new CustomEvent("pa-ready"));
+  }
+
+  v.addOnceHandler("open", () => { opened = true; ready(); });
+  fetch("/viewer_data.json").then((r) => r.json()).then((d) => { D = d; window.paApp.data = d; ready(); });
+
+  // Visitor presence heartbeat
+  let sid = store.get("pa-sid");
+  if (!sid) {
+    sid = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now();
+    store.set("pa-sid", sid);
+  }
+  function beat() {
+    if (document.hidden) return;
+    fetch("/api/presence", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ sid }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => {
+        if (!c || !Number.isFinite(c.total)) return;
+        const pres = $(".presence");
+        pres.hidden = false;
+        pres.classList.toggle("live", c.live > 0);
+        const f = (n) => n.toLocaleString("en-IN");
+        $("span", pres).innerHTML = `<b>${f(c.live)}</b> ${t("hereNow")} <i class="sep">·</i> <b>${f(c.total)}</b> ${t(c.total === 1 ? "visitor" : "visitors")}`;
+      })
+      .catch(() => {});
+  }
+  beat();
+  setInterval(beat, 30000);
+  document.addEventListener("visibilitychange", beat);
+
+  window.paApp = {
+    v,
+    toolEls,
+    get data() { return D; },
+    set data(val) { D = val; },
+    get lang() { return lang; },
+    get current() { return current; },
+    flyTo,
+    openPlace,
+    showDock,
+    closeDock,
+    showPlaces,
+    closePlaces,
+    ll2px,
+    px2ll,
+    toast,
+    isOpenNow,
+    esc,
+    ICONS,
+    setEpochFilter(epochId) {
+      activeEpoch = epochId;
+      const pill = $("#era-pill");
+      if (epochId === "all") {
+        pill.hidden = true;
+      } else {
+        const ep = D?.epochs?.find((e) => e.id === epochId);
+        pill.textContent = ep ? (lang === "gu" ? ep.gu : ep.label) : epochId;
+        pill.hidden = false;
+      }
+      if (!strip.hidden) renderStrip();
+      declutter();
+    },
+  };
+})();

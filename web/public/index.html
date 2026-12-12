@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pixel Amdavad · પિક્સેલ અમદાવાદ</title>
+<meta name="description" content="Greater Amdavad (Ahmedabad) as one explorable isometric pixel-art map — from Sarkhej Roza to Motera Stadium, Walled City pols, Sabarmati Riverfront, live transit, and food trails.">
+<meta name="theme-color" content="#201a15">
+<link rel="canonical" href="https://amdavad.mehtaghar.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Pixel Amdavad">
+<meta property="og:title" content="Pixel Amdavad · Interactive Isometric Map of Ahmedabad">
+<meta property="og:description" content="Explore UNESCO-listed Amdavad in isometric pixel art: 65+ monuments &amp; old kitchens, Metro &amp; BRTS Janmarg, AMD skies, heritage walks &amp; Uttarayan kites.">
+<meta property="og:url" content="https://amdavad.mehtaghar.com/">
+<meta property="og:image" content="https://amdavad.mehtaghar.com/og.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://amdavad.mehtaghar.com/og.jpg">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preload" href="/viewer_data.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="/viewer.css?v=1">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js"></script>
+</head>
+<body>
+<div id="map" role="application" aria-label="Isometric pixel-art map of Greater Amdavad. Drag to pan, scroll or pinch to zoom."></div>
+
+<header class="brand">
+  <a class="logo chip" href="/" aria-label="Pixel Amdavad, reset view">
+    <svg class="jali-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M4 20V11C4 6.5 7.5 4 12 4C16.5 4 20 6.5 20 11V20Z" fill="none" stroke="currentColor" stroke-width="1.6"/>
+      <path d="M12 20V9M12 15C9 14 7.5 11.5 7.5 9.5M12 15C15 14 16.5 11.5 16.5 9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>
+    <span class="logo-en">Pixel Amdavad</span>
+    <span class="logo-gu" lang="gu">અમદાવાદ</span>
+  </a>
+  <div class="presence chip" role="status" hidden><i class="dot" aria-hidden="true"></i><span></span></div>
+  <div class="era-pill chip" id="era-pill" hidden></div>
+</header>
+
+<div class="topright">
+  <form class="search chip" role="search" autocomplete="off">
+    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+    <input type="search" id="q" placeholder="Search places, pols, food, roads or lat, lng" aria-label="Search the map" aria-controls="results" aria-autocomplete="list">
+    <kbd aria-hidden="true">/</kbd>
+  </form>
+  <nav class="tools chip" aria-label="Map tools"></nav>
+  <div class="results chip" id="results" role="listbox" hidden></div>
+</div>
+
+<aside class="dock chip" aria-live="polite" hidden></aside>
+<nav class="strip chip" aria-label="Places on this map" hidden></nav>
+
+<div class="mini chip" role="img" aria-label="Where you are in Greater Amdavad, north up" hidden>
+  <img alt="" width="280" height="260" draggable="false">
+  <svg aria-hidden="true"><polygon /><circle r="10" /></svg>
+  <span class="mini-n" aria-hidden="true"><svg viewBox="0 0 10 12"><path d="M5 0 10 12 5 9 0 12Z" /></svg>N</span>
+</div>
+
+<div class="credit chip">
+  © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> ·
+  Inspired by <a href="https://pixelchennai.com/" target="_blank" rel="noopener">Pixel Chennai</a> &amp; <a href="https://www.iamdavad.com/" target="_blank" rel="noopener">iAmdavad</a>
+</div>
+
+<div class="toast" role="status" aria-live="polite"></div>
+
+<script src="/viewer.js?v=1"></script>
+<script src="/moods.js?v=1" defer></script>
+<script src="/trails.js?v=1" defer></script>
+<script src="/metro.js?v=1" defer></script>
+<script src="/bus.js?v=1" defer></script>
+<script src="/flights.js?v=1" defer></script>
+<script src="/memories.js?v=1" defer></script>
+<script src="/report.js?v=1" defer></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+# Python & caches
+.cache/
+.venv/
+__pycache__/
+*.pyc
+out/
+
+# Node & Wrangler
+node_modules/
+.wrangler/
+
+# Secrets & OS
+.env
+.env.*
+!.env.example
+.DS_Store
