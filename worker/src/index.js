@@ -87,7 +87,7 @@ async function handleAppAsset(request, url, ctx) {
     return new Response("Not Found", { status: 404 });
   }
   const cache = caches.default;
-  const cacheKey = new Request(`${url.origin}${assetPath}`, { method: "GET" });
+  const cacheKey = new Request(`${url.origin}${assetPath}?v=2`, { method: "GET" });
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
 

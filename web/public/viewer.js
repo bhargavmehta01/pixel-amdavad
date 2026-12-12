@@ -404,6 +404,7 @@
     const was = !dock.hidden;
     dock.innerHTML = html;
     dock.hidden = false;
+    document.body.classList.add("dock-open");
     if (was) return;
     dock.classList.add("enter");
     requestAnimationFrame(() => requestAnimationFrame(() => dock.classList.remove("enter")));
@@ -411,6 +412,7 @@
 
   function closeDock() {
     dock.hidden = true;
+    document.body.classList.remove("dock-open");
     if (window.paTrails) window.paTrails.stopTour?.();
     writeUrl();
   }
@@ -783,6 +785,7 @@
       });
       if (!strip.hidden) renderStrip();
       if (current && !dock.hidden) openPlace(current, true);
+      drawPresence();
       declutter();
     }
     window.dispatchEvent(new CustomEvent("pa-lang-change", { detail: { lang } }));
@@ -893,9 +896,18 @@
 
   // Visitor presence heartbeat
   let sid = store.get("pa-sid");
+  let lastPresence = null;
   if (!sid) {
     sid = crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2) + Date.now();
     store.set("pa-sid", sid);
+  }
+  function drawPresence() {
+    if (!lastPresence) return;
+    const pres = $(".presence");
+    pres.hidden = false;
+    pres.classList.toggle("live", lastPresence.live > 0);
+    const f = (n) => n.toLocaleString("en-IN");
+    $("span", pres).innerHTML = `<b>${f(lastPresence.live)}</b> ${t("hereNow")} <i class="sep">·</i> <b>${f(lastPresence.total)}</b> ${t(lastPresence.total === 1 ? "visitor" : "visitors")}`;
   }
   function beat() {
     if (document.hidden) return;
@@ -907,11 +919,8 @@
       .then((r) => (r.ok ? r.json() : null))
       .then((c) => {
         if (!c || !Number.isFinite(c.total)) return;
-        const pres = $(".presence");
-        pres.hidden = false;
-        pres.classList.toggle("live", c.live > 0);
-        const f = (n) => n.toLocaleString("en-IN");
-        $("span", pres).innerHTML = `<b>${f(c.live)}</b> ${t("hereNow")} <i class="sep">·</i> <b>${f(c.total)}</b> ${t(c.total === 1 ? "visitor" : "visitors")}`;
+        lastPresence = c;
+        drawPresence();
       })
       .catch(() => {});
   }
