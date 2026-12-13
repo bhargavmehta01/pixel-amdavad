@@ -170,6 +170,9 @@ def check(browser, base, width):
         paApp.openPlace(p,true);
         const img=document.querySelector('.place-hero');
         await img.decode();
+        const frame=img.getBoundingClientRect();
+        if(Math.abs(frame.width-frame.height*1.6)>2 && getComputedStyle(img).objectFit==='cover')
+          throw new Error('Cropped illustration for '+p.slug);
         const links=document.querySelectorAll('.place-links a');
         if (!img.currentSrc.includes('/'+p.slug+'.webp') || !p.pin.classList.contains('on')
             || document.querySelector('.meta-badges [data-kind]')?.dataset.kind !== p.kind

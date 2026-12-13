@@ -1069,7 +1069,7 @@ body:has(:is(#metro-card,#bus-card,#flight-card):not([hidden])) .explore {z-inde
 .logo-en {line-height:1.05}
 .logo-gu {display:inline;grid-column:2;border:none;padding:0;font-size:12px;line-height:1.2}
 .art-open {position:relative;display:block;width:100%;margin:0 0 13px;border:0;padding:0;cursor:zoom-in;border-radius:12px;overflow:hidden;background:#f1ddb9}
-.art-open .place-hero {display:block;width:100%;height:auto;max-height:none;border:0;margin:0}
+.art-open .place-hero {display:block;width:100%;height:auto;max-height:none;object-fit:contain;border:0;margin:0}
 .art-open span {display:grid;place-items:center;position:absolute;bottom:9px;right:9px;width:32px;height:32px;background:#113e3de6;color:white;border-radius:50%}
 .art-open svg,.near svg,#save-place svg {height:16px;width:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .art-open:hover span {background:#0b2928}
@@ -1107,7 +1107,6 @@ body:has(:is(#metro-card,#bus-card,#flight-card):not([hidden])) .explore {z-inde
   .logo-gu {font-size:10px}
   .logo-en {font-size:16px}
   .dock[data-mode=place] {max-height:47dvh}
-  .art-open .place-hero {height:clamp(134px,21dvh,245px);object-fit:cover}
   #gallery {width:94vw;max-height:94dvh}
   #gallery footer {padding:14px 16px;flex-wrap:wrap;gap:12px}
   #gallery footer>div:first-child {flex:0 0 100%}
