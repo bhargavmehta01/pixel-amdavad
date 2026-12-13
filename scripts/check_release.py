@@ -46,8 +46,9 @@ class Preview(SimpleHTTPRequestHandler):
             now = time.time()
             return self.reply({'served': now, 'answer': {'source': 'adsb.lol', 'wx': [],
                 't0': now, 'built': now, 'ac': []}})
-        if path in ('/metro_amd.json', '/flights/lights.json', '/flights/streets.json'):
-            self.directory = str(ROOT / 'site-tiles')
+        # A keep-alive connection can alternate between both asset directories.
+        tiles = path in ('/metro_amd.json', '/flights/lights.json', '/flights/streets.json')
+        self.directory = str(ROOT / ('site-tiles' if tiles else 'web/public'))
         super().do_GET()
 
 
