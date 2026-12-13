@@ -14,18 +14,21 @@ from bake_atlas import Assets, ROOT, DEST
 # Camera width in logical map units, followed by horizontal and vertical offsets.
 # Wider frames keep the entire lake, bridges and stadium visible.
 FRAMES = {
+    "hutheesing-jain-temple": (170, 0, -18), "dutch-armenian-tombs": (120, 0, -4),
+    "kalupur-railway-station": (520, 70, 0), "sarkhej-roza": (300, -38, -2),
+    "moti-shahi-mahal": (245, -8, -4), "mill-owners-association": (149, 0, -14),
     "atal-bridge": (446, 0, -13), "narendra-modi-stadium": (450, 0, -4),
     "kankaria-lake": (1080, 0, 4), "vastrapur-lake": (590, 0, 0),
     "jama-masjid": (248, 0, -14), "teen-darwaja": (115, 5, -14),
-    "bhadra-fort": (140, 0, -15), "sidi-saiyyed-mosque": (115, 2, -17),
+    "bhadra-fort": (234, -6, 0), "sidi-saiyyed-mosque": (115, 2, -17),
     "sidi-bashir-minars": (114, 0, -18), "manek-chowk": (155, 42, 8),
     "nid-paldi": (236, 0, -19), "svpi-airport": (1080, 0, 0),
     "ellis-bridge": (654, 0, -7), "subhash-bridge": (748, 0, -6),
     "sabarmati-riverfront-park": (415, 0, 0), "parimal-garden": (390, 0, 0),
     "induben-khakhrawala": (158, 0, -24), "law-garden": (416, 0, 0),
-    "tagore-memorial-hall": (395, 0, -24), "dada-harir-vav": (410, 0, -10),
-    "sabarmati-ashram": (540, 0, -24), "iim-ahmedabad": (400, 0, 36),
-    "isro-sac": (500, 0, -24), "sanskar-kendra": (424, 0, 0),
+    "tagore-memorial-hall": (168, 0, -18), "badshah-no-hajiro": (134, 0, -15), "dada-harir-vav": (112, 5, -4),
+    "sabarmati-ashram": (306, 0, 0), "iim-ahmedabad": (400, 0, 36),
+    "swaminarayan-kalupur": (253, -20, -24), "isro-sac": (144, 0, -15), "sanskar-kendra": (424, 0, 0),
 }
 DRAW = """async ({x,y,width})=>{
   const level=Math.min(19, Math.max(16, 15+Math.ceil(Math.log2(2200/width))));

@@ -2,9 +2,24 @@
 
 - **Map Geometry & Places:** © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (ODbL), extracted from [Geofabrik](https://download.geofabrik.de/asia/india/western-zone.html) Western India `.osm.pbf`.
 - **Additional building geometry:** [Overture Maps Foundation](https://overturemaps.org/), buildings theme, release 2026-11-18.0. See [Overture attribution](https://docs.overturemaps.org/attribution/) for contributing sources. The derived geometry is shared under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+- **Building heights** adapted from [Google Open Buildings 2.5D Temporal Dataset v1](https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_Research_open-buildings-temporal_v1) by Sirko et al. under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Contains modified Copernicus Sentinel data (2023). The pipeline averages and calibrates height estimates for mapped footprints in Ahmedabad.
+- **Landmark illustrations** use original Canvas drawings. [Gujarat Tourism](https://gujarattourism.com/central-zone/ahmedabad/atal-bridge.html) describes the Atal Bridge widths. The [Kalupur temple](https://heritage.ahmedabadcity.gov.in/details/113/heritage_site/morning-walk/en) and [Sarkhej Roza](https://www.sarkhejroza.org/religious_realm.html) drawings use mapped building outlines. Details such as the symbolic dish at SAC and pavilions at the Dutch cemetery are illustrative. Selected coordinate references are in [the catalogue](pipeline/amdavad_catalog.py).
 - **Isometric Map Concept & Viewer Architecture:** Inspired by [Pixel Chennai](https://pixelchennai.com/) by [@rcdexta](https://x.com/rcdexta) ([github.com/rcdexta/pixelchennai](https://github.com/rcdexta/pixelchennai), MIT License), itself inspired by [Isometric Cities](https://isometriccities.com/).
 - **Amdavad Heritage & Food Companion Inspiration:** Inspired by [I Amdavad](https://www.iamdavad.com/) — check out their deep editorial guide to Ahmedabad's UNESCO Old City, pols, and food culture.
 - **Deep-Zoom Viewer:** [OpenSeadragon](https://openseadragon.github.io/) 4.1.0 ([BSD license](web/public/vendor/OpenSeadragon-LICENSE.txt)).
-- Aircraft reports from [adsb.lol](https://www.adsb.lol/docs/open-data/free-adsb-api) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The derived snapshot is available at [/api/flights](https://amdavad.mehtaghar.com/api/flights) under the same licence.
-- BRTS and AMTS vehicle reports and route hints from the unofficial Amdavad ONE transit feed via [reclaim.city](https://api.reclaim.city/docs/). Mapped route and rail geometry from OpenStreetMap contributors, ODbL 1.0.
 - **Typography:** Fraunces, DM Sans, and Noto Sans Gujarati via Google Fonts.
+
+## Streets and public transport
+
+Street geometry, names and road references, bus corridor geometry, rail lines and stations, runway, taxiway and parking geometry come from © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The derived OSM data in [web/public](web/public) is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The project adds search aliases and selected Gujarati translations.
+
+Ahmedabad Municipal Transport Services and Ahmedabad Janmarg Limited supply the underlying [Amdavad ONE](https://amdavadone.in/amts/bus-tracking) timetable and tracker data. [reclaim.city](https://api.reclaim.city/docs/) compiles the unofficial GTFS and real-time feeds used for route identities, stop lists, route matching and vehicle reports. Its [feed catalogue](https://maps.reclaim.city/gtfs/feeds.json) lists no source licence for `ahmedabad` (`source.licence` is `null`). No separate open licence for the vehicle reports is specified in the API documentation. Check with the providers before reusing those records.
+
+## Aircraft reports
+
+The [aircraft endpoint](https://amdavad.mehtaghar.com/api/flights) identifies the provider of each position in `answer.ac[].source`. The repository's MIT code licence does not cover third-party observations.
+
+- **[adsb.fi](https://adsb.fi/)** limits its open data to personal, non-commercial use. Its [API terms](https://github.com/adsbfi/opendata/blob/main/README.md#terms) require attribution and a homepage link, prohibit licensing, selling, renting or leasing its data or service, and provide no warranty. The terms do not expressly address redistribution through a public Worker. No additional rights to these records are granted here. The public endpoint limit is one request per second. Set `DISABLE_ADSB_FI=1` in the Worker environment to disable this source.
+- **[adsb.lol](https://www.adsb.lol/)** publishes flight observations under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The derived records marked `adsb.lol` at the endpoint above are shared under the same licence. The [keyless API](https://www.adsb.lol/docs/open-data/free-adsb-api) allows 500 requests per IP per day.
+
+The optional airport simulation uses the mapped airport layout and an illustrative turnaround. Its timing, flight path and stand manoeuvre are fictional.

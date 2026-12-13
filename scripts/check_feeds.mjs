@@ -6,7 +6,7 @@ import worker from '../worker/src/index.js';
 
 const db=new DatabaseSync(':memory:');
 db.exec(readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8'));
-const env={DB:{prepare(sql){
+const env={DISABLE_ADSB_FI:'1',DB:{prepare(sql){
   const stmt=db.prepare(sql);
   let fields=[];
   return {
@@ -61,5 +61,26 @@ t+=30;
 assert.equal((await get('flights')).answer.unavailable,true);
 await get('flights?sky=1');
 assert.equal(calls,3);
+// A second receiver network uses a separate lease and a short track buffer.
+delete env.DISABLE_ADSB_FI;
+const fallback=globalThis.fetch;
+let fiCalls=0;
+globalThis.fetch=async url=>{
+  if(!url.startsWith('https://opendata.adsb.fi/api/v3/'))return fallback(url);
+  fiCalls++;
+  return Response.json({now:t*1000,ac:[{hex:'ccddee',lat:23.077,lon:72.635+fiCalls*.0001,alt_baro:'ground',seen_pos:1}]});
+};
+let a=(await get('flights')).answer;
+assert.equal(a.source,'adsb.fi');
+assert.equal(a.ac[0].history.length,1);
+t+=8;
+await get('flights');
+assert.equal(fiCalls,1);
+t+=4;
+a=(await get('flights')).answer;
+assert.equal(fiCalls,2);
+assert.equal(a.ac[0].history.length,2);
+t+=60;
+assert.equal((await get('flights')).answer.ac[0].history.length,1);
 db.close();
 console.log('Passed aircraft cache concurrency, expiry, ground bounds, stale feed and empty coverage');

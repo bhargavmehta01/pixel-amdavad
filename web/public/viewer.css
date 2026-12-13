@@ -970,7 +970,7 @@ body.dock-open .strip {
 .pin i {background:var(--pine);height:10px}
 .pin i:after {content:"";position:absolute;bottom:-3px;margin-left:-3px;width:6px;height:6px;background:var(--pine);border:1px solid white;border-radius:50%}
 .pin.on .b {background:var(--pine);color:white;border-color:var(--paper);transform:none}
-.pin.on .b .nm {color:var(--paper)}
+.pin.on .b .nm {color:var(--paper);max-width:min(300px,65vw)}
 .pin.hide,.pin.dim {opacity:0;pointer-events:none}
 .road {color:#433a30;text-shadow:0 1px 2px white,0 -1px 2px white,1px 0 2px white,-1px 0 2px white;font-size:11.5px}
 body.dark-map .road {color:#fff3c7;text-shadow:0 1px 4px #111}
@@ -1048,7 +1048,7 @@ body.focus .topright {transform:translateX(-50%)}
   .dock {max-height:50vh}
 }
 .pin {transform:translateY(calc(-1 * var(--lift,0px)))}
-.pin i {height:10px;position:relative}
+.pin i {height:10px;position:relative;pointer-events:none}
 .pin i:before {content:"";position:absolute;left:0;top:100%;height:var(--lift);width:1.5px;background:#17454299}
 .pin i:after {bottom:calc(-3px - var(--lift,0px))}
 .pin:not(.on) .b .nm {max-width:248px}

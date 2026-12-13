@@ -7,6 +7,7 @@ from collections import defaultdict
 from pathlib import Path
 import csv, io, json, zipfile, heapq, math
 import numpy as np
+import shapely
 from scipy.spatial import cKDTree
 from proj import load_meta, ll_to_px, UTM, en_to_px
 
@@ -51,11 +52,31 @@ def buses():
     for r in rows('shapes'):
         if r['shape_id'] in routes:
             shapes[r['shape_id']].append((int(r['shape_pt_sequence']),float(r['shape_pt_lon']),float(r['shape_pt_lat'])))
+    # Stop coordinates distinguish the offset, centre and reversed shapes
+    # in this GTFS. Estimate a signed correction *for each direction* from
+    # its own stops. Vehicle GPS and the rendered roads stay untouched.
+    stops={r['stop_id']:(r['stop_name'],float(r['stop_lon']),float(r['stop_lat'])) for r in rows('stops')}
+    trip_routes={r['trip_id']:r['route_id'] for r in rows('trips') if r['route_id'] in routes}
+    timings=defaultdict(list)
+    for r in rows('stop_times'):
+        if r['trip_id'] in trip_routes:
+            timings[r['trip_id']].append((int(r['stop_sequence']),r['stop_id']))
+    itinerary={}
+    for tid,order in timings.items():
+        rid=trip_routes[tid]
+        if len(order)>len(itinerary.get(rid,())):
+            itinerary[rid]=[name for _,name in sorted(order) if name in stops]
+    # Short services can reuse the shape id of a much longer trip. For
+    # these, restrict the road search to their own ordered platforms.
+    for rid,refs in itinerary.items():
+        if rid not in shapes and len(refs)>1:
+            shapes[rid]=[(k,*stops[ref][1:]) for k,ref in enumerate(refs)]
     links=defaultdict(list)
     nodes={}
     xy=[]
     edges=[]
     priority=[]
+    oneway=[]
     for r in read('roads'):
         if r['hw'] in {'footway','pedestrian','track','cycleway','path'}:continue
         e,n=UTM.transform(*zip(*r['pts']))
@@ -72,8 +93,9 @@ def buses():
             if prev is not None and prev!=now:
                 d=math.dist(xy[prev][:2],xy[now][:2])
                 links[prev].append((now,d))
-                links[now].append((prev,d))
+                if not r['oneway']:links[now].append((prev,d))
                 edges.append((prev,now))
+                oneway.append(r['oneway'])
                 brts=r['hw']=='busway' or 'brts' in r['name'].lower()
                 priority.append(-17 if brts else 43 if r['hw'] in ('living_street','service','residential','unclassified') else 9 if r['hw']=='tertiary' else 0)
             prev=now
@@ -88,6 +110,7 @@ def buses():
     t=(np.arange(len(ids))-(np.cumsum(count)-count)[ids]+.5)/count[ids]
     tree=cKDTree(a[ids]+delta[ids]*t[:,None])
     pref=np.array(priority)
+    directed=np.array(oneway)
     print(len(edges),'routable segments',len(routes),'routes')
     def connect(i,j,limit):
         if i==j:return [i]
@@ -113,40 +136,101 @@ def buses():
         return []
     used={}
     output={}
-    for rid,shape in shapes.items():
-        _,lons,lats=zip(*sorted(shape))
-        shape=np.array(UTM.transform(lons,lats)).T
+    stop_ids={}
+    def samples(shape):
         v=np.diff(shape,axis=0)
         dist=np.linalg.norm(v,axis=1)
         steps=np.ceil(dist/18).astype(int)
         ii=np.repeat(np.arange(len(v)),steps)
-        if not len(ii):continue
         frac=(np.arange(len(ii))-(np.cumsum(steps)-steps)[ii]+.5)/steps[ii]
-        points=shape[ii]+v[ii]*frac[:,None]
-        # Tracker shapes can run parallel to the actual corridor by ~40 m.
-        # Evaluate plausible roadways on both sides, including median bus lanes.
-        tangent=v[ii]/dist[ii,None]
+        return shape[ii]+v[ii]*frac[:,None], v[ii]/dist[ii,None]
+
+    for rid,shape in shapes.items():
+        _,lons,lats=zip(*sorted(shape))
+        shape=np.array(UTM.transform(lons,lats)).T
+        points,tangent=samples(shape)
+        if not len(points) or len(itinerary.get(rid,()))<2:continue
         normal=tangent[:,::-1]*[1,-1]
-        samples=points[:,None,:]+normal[:,None,:]*np.array([0,40,-40])[None,:,None]
-        _,idx=tree.query(samples,k=10)
-        cand=ids[idx.reshape(len(points),-1)]
-        residual=points[:,None,:]-a[cand]
+        _,lng,lat=zip(*(stops[q] for q in itinerary[rid]))
+        platforms=np.array(UTM.transform(lng,lat)).T
+        # The feed can conflate identically named stops in distant districts.
+        # Omit isolated platforms (>3 km from either neighbour), including
+        # a lone terminal following several such gaps. Preserve express legs.
+        jumps=np.linalg.norm(np.diff(platforms,axis=0),axis=1)>3000
+        if len(jumps)>1:
+            isolated=np.r_[False,jumps[:-1]&jumps[1:],False]
+            core=np.flatnonzero(~isolated[1:-1])+1
+            if len(core):
+                isolated[0]=isolated[1] and math.dist(platforms[0],platforms[core[0]])>3000
+                isolated[-1]=isolated[-2] and math.dist(platforms[-1],platforms[core[-1]])>3000
+            if (~isolated).sum()<2:continue
+            platforms=platforms[~isolated]
+            itinerary[rid]=[q for q,skip in zip(itinerary[rid],isolated) if not skip]
+        gap,closest=cKDTree(points).query(platforms)
+        signed=((platforms-points[closest])*normal[closest]).sum(axis=1)
+        offset=np.clip(np.median(signed),-55,55) if len(signed)>=3 else 0
+        probe=points+normal*offset
+        # Even a unique shape_id can carry the entire parent service. Keep
+        # only consecutive platform pairs in order. Where the shape reverses
+        # or goes on an implausible detour, use the stops as search hints.
+        # No stop-to-stop lines are emitted, only matched road segments.
+        legs=[]
+        chain=np.r_[0,np.cumsum(np.linalg.norm(np.diff(points,axis=0),axis=1))]
+        for k,(first,last) in enumerate(zip(closest,closest[1:])):
+            pair=platforms[k:k+2]
+            direct=np.linalg.norm(pair[1]-pair[0])
+            if (first<last and max(gap[k:k+2])<90 and
+                    chain[last]-chain[first]<=direct*1.55+120):
+                legs.append((probe[first:last+1],tangent[first:last+1]))
+            elif direct<2400:
+                legs.append(samples(pair))
+        if not legs:continue
+        probe,tangent=(np.vstack(arrays) for arrays in zip(*legs))
+        if not len(probe):continue
+        _,idx=tree.query(probe,k=20)
+        cand=ids[idx]
+        residual=probe[:,None,:]-a[cand]
         u=delta[cand]/length[cand,None]
         along=np.clip((u*residual).sum(axis=2),0,length[cand])
         offsets=np.linalg.norm(residual-u*along[:,:,None],axis=2)
-        dot=(u*(v[ii]/dist[ii,None])[:,None,:]).sum(axis=2)
+        dot=(u*tangent[:,None,:]).sum(axis=2)
         lanes=pref[cand]
         if routes[rid][1]!='AJL':lanes=np.where(lanes<0,17,lanes)
-        # Offset applies only to candidate search. Never displace GPS reports.
-        score=np.minimum(offsets,abs(offsets-40)+5)+48*(1-np.abs(dot))+lanes
-        score[offsets>60]=1e6
+        score=offsets+48*(1-np.abs(dot))+lanes
+        score[(offsets>42) | ((dot<0)&directed[cand])]=1e6
         pick=score.argmin(axis=1)
+        # Bound even long, unsplit OSM edges to the published sequence of
+        # stops. Don't retain a spur across town for a short working.
+        visible=[p for p in platforms if inside(*en_to_px(META,*p))]
+        if len(visible)<2:continue
+        corridor=shapely.LineString(visible)
+        cache={}
+        def near(node):
+            if node not in cache:
+                cache[node]=shapely.Point(coords[node]).distance(corridor)<=400
+            return cache[node]
         chunks=[]
         chunk=[]
         last=None
         def finish():
-            if len(chunk)>1:
-                chunks.append([used.setdefault(q,len(used)) for q in chunk])
+            # Collapse tiny detours when successive sample matches double back
+            # over an edge. Preserve larger terminal loops.
+            path=[]
+            for node in chunk:
+                if node in path[-10:]:
+                    k=len(path)-1-path[::-1].index(node)
+                    if k==len(path)-2 or sum(math.dist(xy[left][:2],xy[right][:2]) for left,right in zip(path[k:],path[k+1:]))<150:
+                        del path[k+1:]
+                        continue
+                path.append(node)
+            start=0
+            for index,node in enumerate(path):
+                if near(node):continue
+                if index-start>1:
+                    chunks.append([used.setdefault(q,len(used)) for q in path[start:index]])
+                start=index+1
+            if len(path)-start>1:
+                chunks.append([used.setdefault(q,len(used)) for q in path[start:]])
             chunk.clear()
         for k,c in enumerate(pick):
             if offsets[k,c]>60 or abs(dot[k,c])<.64 or score[k,c]>55:
@@ -164,6 +248,16 @@ def buses():
             chunk.append(end)
         finish()
         if chunks:output[rid]=[*routes[rid],chunks]
+    sequence={}
+    for rid in output:
+        seq=[]
+        for ref in itinerary.get(rid,[]):
+            name,lng,lat=stops[ref]
+            coords=geo((lng,lat))
+            if inside(*coords):seq.append(stop_ids.setdefault(ref,len(stop_ids)))
+        if seq:sequence[rid]=seq
+    save('bus-stops.json',dict(version=next(rows('feed_info'))['feed_version'],routes=sequence,
+        stops=[[stops[i][0],*geo(stops[i][1:])] for i in stop_ids]))
     pts=[project(xy[k][0],xy[k][1],1.8 if xy[k][2] else 0) for k in used]
     print(len(output),'mapped directions,',len(pts),'shared vertices')
     save('corridors.json',dict(points=pts,routes=output,version=next(rows('feed_info'))['feed_version']))

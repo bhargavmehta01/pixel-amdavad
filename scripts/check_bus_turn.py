@@ -7,17 +7,20 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 network=json.loads((Path(__file__).resolve().parents[1]/'web/public/corridors.json').read_text())
-route=network['routes']['2945']
-run=max(route[3],key=len)
-def distance(a,b):
-    return math.hypot(a[0]-b[0],a[1]-b[1])
-for i in range(1,len(run)-1):
-    a,b,c=[network['points'][idx] for idx in run[i-1:i+2]]
-    u,v=distance(a,b),distance(b,c)
-    if min(u,v)>9 and u+v<58 and distance(a,c)<.82*(u+v):
-        break
-else:
+distance=math.dist
+def turn():
+    # Find a real bend in the current geometry. Never rely on a fixed
+    # route containing the same vertex after a timetable or OSM refresh.
+    for rid,route in network['routes'].items():
+        if route[1]!='AJL':continue
+        for run in sorted(route[3],key=len,reverse=True):
+            for i in range(1,len(run)-1):
+                a,b,c=[network['points'][idx] for idx in run[i-1:i+2]]
+                u,v=distance(a,b),distance(b,c)
+                if min(u,v)>9 and u+v<58 and .45*(u+v)<distance(a,c)<.82*(u+v):
+                    return rid,route,a,b,c
     raise AssertionError("No suitable turn")
+rid,route,a,b,c=turn()
 def along(a,b,t):
     return [x+(y-x)*t for x,y in zip(a,b)]
 def off(p,a,b):
@@ -34,16 +37,16 @@ with sync_playwright() as pw:
     def buses(route_request):
         t=time.time()
         x,y=gps[0]
-        route_request.fulfill(json=dict(issued=t,buses=[dict(route='2945',id='turn',name=route[0],
+        route_request.fulfill(json=dict(issued=t,buses=[dict(route=rid,id='turn',name=route[0],
              fix=t-(5 if gps[0]==start else 1),next='Stop',x=x,y=y)]))
     page.route('**/api/buses',buses)
     page.goto(sys.argv[1],wait_until='domcontentloaded')
     page.wait_for_selector('.pin',state='attached')
     page.keyboard.press('b')
     page.wait_for_function('icBus.reports.length===1')
-    page.locator('[data-route="2945"]').click()
+    page.locator(f'[data-route="{rid}"]').click()
     page.locator('[data-bus="turn"]').click()
-    page.wait_for_function('viewer.world.getItemAt(2).getFullyLoaded()',timeout=90000)
+    page.wait_for_function('viewer.world.getItemAt(0).getFullyLoaded()',timeout=90000)
     page.emulate_media(reduced_motion='no-preference')
     page.evaluate("""()=>{
         const ctx=document.querySelector('#bus-layer').getContext('2d');

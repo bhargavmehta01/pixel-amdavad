@@ -148,7 +148,7 @@
                 <div style="min-width:0">
                   <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
                     <b>${app.esc(gu ? st.gu : st.name)}</b>
-                    <span class="badge ${open ? "open" : "closed"}" style="font-size:10px;padding:2px 6px">${open===null ? (gu ? "સ્થાનિક માહિતી તપાસો" : "Check local access") : open ? (gu ? "ખુલ્લું" : "Open") : (gu ? "બંધ" : "Closed")}</span>
+                    <span class="badge ${open ? "open" : "closed"}" style="font-size:10px;padding:2px 6px">${open===null ? (gu ? "સ્થાનિક માહિતી તપાસો" : "Check local access") : open ? (gu ? "સામાન્ય રીતે ખુલ્લું" : "Usually open") : (gu ? "સામાન્ય રીતે બંધ" : "Usually closed")}</span>
                   </div>
                   <div style="font-size:12px;color:#b5a795;margin-top:2px">${app.esc(st.note)}</div>
                 </div>

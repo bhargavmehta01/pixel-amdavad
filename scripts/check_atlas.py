@@ -2,6 +2,7 @@
 import argparse
 import gzip
 import json
+import math
 from pathlib import Path
 
 PUBLIC = Path(__file__).resolve().parents[1] / 'web/public'
@@ -41,6 +42,33 @@ def check_data():
     def segments(poly):
         for k in range(0,len(poly)-2,2):
             yield edge(poly[k:k+2],poly[k+2:k+4])
+    # Street names and search targets must use the same road geometry,
+    # including the vertical shift applied to flyovers in the drawing.
+    names=json.loads((PUBLIC/'streets.json').read_text())
+    streets=json.loads((PUBLIC/'search_data.json').read_text())['streets']
+    assert len(names['names'])==len(streets)>600
+    gu={s[0]:s[1] for s in streets}
+    assert gu['Gandhi Road'] and gu['Gandhi Road']!=gu['Kasturba Gandhi Road']
+    assert gu['Ashram Road']=='આશ્રમ રોડ'
+    on_road=set()
+    named=set()
+    reserved=False
+    for idx,rank,raw,*platforms in names['runs']:
+        entry=streets[idx]
+        assert entry[7]==idx and entry[:2]==names['names'][idx]
+        if entry[0]=='Satellite Road':
+            reserved |= bool(platforms)
+        x,y=entry[3:5]
+        for a,b in segments([n/16 for n in raw]):
+            named.add((a,b))
+            dx,dy=b[0]-a[0],b[1]-a[1]
+            t=((x-a[0])*dx+(y-a[1])*dy)/(dx*dx+dy*dy)
+            if math.dist([x,y],[a[0]+dx*min(1,max(0,t)),a[1]+dy*min(1,max(0,t))])<.001:
+                on_road.add(idx)
+    assert len(on_road)==len(streets)
+    if (PUBLIC/'bus-stops.json').exists():
+        assert reserved, 'BRT stops need label clearance along Satellite Road'
+    street_count=len(named)
     tracks={s for line in rail['tracks'] for s in segments(line)}
     count=len(required)
     assert len(data['routes'])>=600 and count>30000
@@ -51,16 +79,17 @@ def check_data():
             for track in cell.get('rail',[]):
                 tracks.difference_update(segments([n/2 for n in track]))
             for _,_,walk,road in cell.get('roads',[]):
-                if walk:continue
-                for k in range(0,len(road)-2,2):
-                    a,b=road[k:k+2],road[k+2:k+4]
-                    required.discard(edge([x/2 for x in a],[x/2 for x in b]))
+                for s in segments([n/2 for n in road]):
+                    named.discard(s)
+                    if not walk:required.discard(s)
             for o in cell.get('objects',[]):
                 assert not (o[1]=='v' and o[5]=='bus')
                 if o[1]=='b':populated.add((i,j))
                 if o[1]=='b':
                     assert len(o[6])>=8 and len(o[6])%2==0 and o[3]>0
                     footprints.add((o[0],o[2]))
+    assert not named,(len(named),list(named)[:2])
+    print(f'Checked {street_count} distinct named road edges and {len(on_road)} street search points')
     assert not tracks,len(tracks)
     assert not required,(len(required),list(required)[:2])
     assert len(footprints)>800000
@@ -97,6 +126,17 @@ def check_browser(base):
             press('.patang.near')
             assert page.locator('#daily strong').inner_text()=='Kai po che!'
             press('#daily button')
+            page.fill('#q','CG Road')
+            page.wait_for_selector('#results .row:has-text("Chimanlal Girdharlal Road")')
+            press('#results .row')
+            page.wait_for_selector('.roads svg path')
+            page.wait_for_selector('.road:has-text("Chimanlal Girdharlal Road")')
+            press('[data-tool=lang]')
+            page.wait_for_selector('.road:has-text("સી.જી. રોડ")')
+            press('[data-tool=lang]')
+            page.keyboard.press('n')
+            assert page.locator('.road').count()==0
+            page.keyboard.press('n')
             page.fill('#q','Manek Chwok')
             press('#results .row')
             page.wait_for_selector('.dock[data-mode=place]')

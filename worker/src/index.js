@@ -353,16 +353,21 @@ async function upstream(url, env) {
   return response.json();
 }
 
-// A single fixed cache key per data centre. Never forward arbitrary user input.
+// Two short-lived fixed keys per edge. The second holds at most one
+// earlier observation for each vehicle, never a trail or a prediction.
 async function handleBuses(url,env,ctx) {
-  const key=new Request(url.origin+"/api/buses");
+  const key=new Request(url.origin+"/api/buses?v=2");
+  const history=new Request(url.origin+"/api/buses?v=2&history=1");
   const cache=caches.default;
   const cached=await cache.match(key);
   if(cached)return cached;
   try{
     const base="https://maps.reclaim.city/amts/rt/";
-    const [feed,extra]=await Promise.all([upstream(base+"vehicle_positions.json",env),
-      upstream(base+"vehicles_info.json",env).catch(()=>null)]);
+    const [feed,extra,prior]=await Promise.all([upstream(base+"vehicle_positions.json",env),
+      upstream(base+"vehicles_info.json",env).catch(()=>null),
+      cache.match(history).then(r=>r?.json()).catch(()=>null)]);
+    const previous=new Map(prior?.version===feed.header?.feedVersion?
+      (prior?.buses||[]).map(b=>[b.id,b]):[]);
     const t=seconds(), issued=Number(feed.header?.timestamp);
     if(!Number.isFinite(issued)||issued<t-180||issued>t+30||!Array.isArray(feed.entity))throw Error("stale feed");
     const details=Math.abs(extra?.t-issued)<45?extra.v:null;
@@ -375,11 +380,24 @@ async function handleBuses(url,env,ctx) {
       const id=clean(b.vehicle?.id), info=details?.[id];
       const route=clean(b.trip?.routeId);
       if(!id||(!route&&!info?.route))continue;
-      buses.push({id,route,name:clean(info?.route),next:clean(info?.next_stop),fix,
-        x:+x.toFixed(2),y:+y.toFixed(2),bearing:Number.isFinite(pos.bearing)?pos.bearing:null});
+      const name=clean(info?.route);
+      const bus={id,route,name,next:clean(info?.next_stop),fix,
+        fleet:clean(b.vehicle?.label),service:clean(info?.service),
+        speed:Number.isFinite(pos.speed)&&pos.speed>=0&&pos.speed<=23?pos.speed:null,
+        x:+x.toFixed(2),y:+y.toFixed(2),bearing:Number.isFinite(pos.bearing)?pos.bearing:null};
+      const last=previous.get(id);
+      if(last && (route||name) && name===last.name && route===last.route){
+        const prev=last.fix===fix?last.prev:last;
+        if(prev && prev.fix<fix && fix-prev.fix<=90 && t-prev.fix<=180){
+          bus.prev={fix:prev.fix,x:prev.x,y:prev.y,bearing:prev.bearing};
+        }
+      }
+      buses.push(bus);
     }
-    const response=jsonRes({issued,buses,version:feed.header.feedVersion},200,{"cache-control":"public,max-age=15"});
-    ctx.waitUntil(cache.put(key,response.clone()));
+    const snapshot={issued,buses,version:feed.header.feedVersion};
+    const response=jsonRes(snapshot,200,{"cache-control":"public,max-age=15"});
+    ctx.waitUntil(Promise.all([cache.put(key,response.clone()),
+      cache.put(history,jsonRes(snapshot,200,{"cache-control":"public,max-age=180"}))]));
     return response;
   }catch(error){
     logEvent("bus_feed_unavailable",{error:String(error)});
@@ -387,27 +405,32 @@ async function handleBuses(url,env,ctx) {
   }
 }
 
-// ADSB.lol's public tier is 500 calls/day. Use an atomic, global interval
-// across all visitors and all Cloudflare locations, including failed requests.
-async function aircraft(env,now){
+// One refresh lease per provider across all viewers and all Cloudflare regions.
+// adsb.fi is for personal, non-commercial sites only (set DISABLE_ADSB_FI=1
+// to use only the ODbL source). adsb.lol's public tier allows 500 calls/day.
+const FI={name:'adsb.fi',key:'adsb_fi_v1',interval:12,url:'https://opendata.adsb.fi/api/v3/lat/23.077/lon/72.635/dist/40'};
+const LOL={name:'adsb.lol',key:'adsb_lol_v1',interval:185,url:'https://api.adsb.lol/v2/point/23.077/72.635/16'};
+async function aircraft(env,now,provider){
   const db=env.DB;
-  const key='adsb_lol_v1';
+  const {key,interval}=provider;
   const previous=await db.prepare("SELECT val,updated_at FROM flight_meta WHERE key=?1").bind(key).first();
-  if(previous && now-previous.updated_at<185){
-    const saved=JSON.parse(previous.val);
+  const saved=previous && JSON.parse(previous.val);
+  if(previous && now-previous.updated_at<interval){
     if(saved?.built===previous.updated_at)return saved;
     // A visitor already has the refresh lease. Only show the loading state
     // during the upstream timeout, never pass off an older snapshot as fresh.
-    return now-previous.updated_at<10?{refreshing:true}:null;
+    if(saved && now-saved.built<=interval+9)return saved;
+    return now-previous.updated_at<9?{refreshing:true}:null;
   }
   const acquired=await db.prepare(
     "INSERT INTO flight_meta(key,val,updated_at) VALUES(?1,'null',?2) ON CONFLICT(key) DO UPDATE SET updated_at=?2 WHERE flight_meta.updated_at<=?3"
-  ).bind(key,now,now-185).run();
-  if(!acquired.meta.changes)return {refreshing:true};
-  const raw=await upstream("https://api.adsb.lol/v2/point/23.077/72.635/16",env);
+  ).bind(key,now,now-interval).run();
+  if(!acquired.meta.changes)return saved && now-saved.built<=interval+9?saved:{refreshing:true};
+  const raw=await upstream(provider.url,env);
   const timestamp=raw.now>1e11?raw.now/1000:raw.now;
   if(!Array.isArray(raw.ac)||!Number.isFinite(timestamp)||Math.abs(timestamp-now)>45)throw Error("invalid aircraft feed");
   const ac=[];
+  const prior=new Map((saved?.ac||[]).map(t=>[t.hex,t]));
   for(const a of raw.ac){
     if(!Number.isFinite(a.lat)||!Number.isFinite(a.lon)||!Number.isFinite(a.seen_pos)||a.seen_pos<0||a.seen_pos>45)continue;
     const hex=clean(a.hex);
@@ -424,7 +447,18 @@ async function aircraft(env,now){
       fix:Math.min(seconds(),timestamp-a.seen_pos),x,y,ground,gs,heading,
       vs:Number.isFinite(rate)?rate*.00508:null,alt:ground?0:ft*.3048});
   }
-  logEvent("aircraft_snapshot",{received:raw.ac.length,displayed:ac.length});
+  // Keep only corroborated reports from this receiver network. A long gap
+  // starts a new track. Never fabricate a taxi, takeoff, or arrival.
+  if(provider===FI)for(const t of ac){
+    const old=prior.get(t.hex);
+    const history=old?.history?.filter(f=>f[0]>=now-105) || [];
+    const last=history.at(-1)?.[0] || 0;
+    if(t.fix<last){Object.assign(t,old);continue;}
+    if(t.fix-last>45)history.length=0;
+    if(t.fix>last)history.push([t.fix,t.x,t.y,t.alt,t.heading,t.gs,t.vs,t.ground]);
+    t.history=history;
+  }
+  logEvent("aircraft_snapshot",{provider:provider.name,received:raw.ac.length,displayed:ac.length});
   const snapshot={ac,built:now};
   await db.prepare("UPDATE flight_meta SET val=?1 WHERE key=?2 AND updated_at=?3")
     .bind(JSON.stringify(snapshot),key,now).run();
@@ -433,15 +467,27 @@ async function aircraft(env,now){
 
 async function handleFlights(url,env){
   const now=seconds(), skyOnly=url.searchParams.get("sky")==="1";
-  const [wx,snapshot]=await Promise.all([getVaahWeather(env,now),skyOnly?null:aircraft(env,now).catch(error=>{
-    logEvent("aircraft_unavailable",{error:String(error)});return null;
-  })]);
+  const providers=env.DISABLE_ADSB_FI==='1'?[LOL]:[FI,LOL];
+  const [wx,...results]=await Promise.all([getVaahWeather(env,now),...(skyOnly?[]:
+    providers.map(provider=>aircraft(env,now,provider).catch(error=>{
+      logEvent("aircraft_unavailable",{provider:provider.name,error:String(error)});return null;
+    })))]);
   const served=Date.now()/1000;
-  const refreshing=!!snapshot?.refreshing;
-  const ok=snapshot && !refreshing && served-snapshot.built<200;
-  return jsonRes({served,answer:{wx,built:ok?snapshot.built:now,t0:now,delay:0,
-    every:185,source:"adsb.lol",refreshing,unavailable:!skyOnly&&!ok&&!refreshing,ac:ok?snapshot.ac.filter(a=>served-a.fix<225):[]}},
-    200,skyOnly?{"cache-control":"public, max-age=120"}:{});
+  const snapshots=results.map((snap,i)=>({snap,p:providers[i]}))
+    .filter(({snap,p})=>snap && !snap.refreshing && served-snap.built<p.interval+15);
+  const refreshing=results.some(s=>s?.refreshing) && !snapshots.length;
+  const latest=new Map();
+  for(const {snap,p} of snapshots)for(const plane of snap.ac){
+    const previous=latest.get(plane.hex);
+    if(served-plane.fix>(p===FI?70:225) || previous?.fix>=plane.fix)continue;
+    latest.set(plane.hex,{...plane,source:p.name});
+  }
+  const ac=[...latest.values()];
+  const source=ac[0]?.source||snapshots[0]?.p.name||providers[0].name;
+  return jsonRes({served,answer:{wx,built:snapshots[0]?.snap.built??now,t0:now,delay:0,
+    every:providers[0].interval,source,refreshing,unavailable:!skyOnly&&!snapshots.length&&!refreshing,ac}},
+    200,skyOnly?{"cache-control":"public, max-age=120"}:{"access-control-allow-origin":url.origin});
+
 }
 
 export default {

@@ -38,7 +38,7 @@ def exercise(browser,w):
     p.route('**/api/buses',buses)
     p.route('**/api/flights',sky)
     p.goto(base+'?lat=23.01857&lng=72.52015&zoom=1.12',wait_until='domcontentloaded')
-    p.wait_for_function('window.paApp?.data && viewer.world.getItemCount()===3')
+    p.wait_for_function('window.paApp?.data && viewer.world.getItemCount()===2')
     p.evaluate('''()=>{
         window.failedTiles=[];
         viewer.addHandler('tile-load-failed',e=>failedTiles.push(String(e.message)))
@@ -79,9 +79,9 @@ def exercise(browser,w):
     click('[data-agency="AJL"]')
     click('[data-route="2945"]')
     click('[data-bus="test"]')
-    p.wait_for_function('viewer.world.getItemAt(2).getFullyLoaded()',timeout=90000)
+    p.wait_for_function('viewer.world.getItemAt(0).getFullyLoaded()',timeout=90000)
     assert p.evaluate('document.querySelector("#bus-layer").width')==2*w
-    assert p.evaluate('viewer.world.getItemAt(2).getOpacity()')==1
+    assert p.evaluate('viewer.world.getItemAt(0).getOpacity()')==1
     p.evaluate('Date.now=realNow')
     p.keyboard.press('r')
     click('[data-station="ADI"]')

@@ -36,8 +36,8 @@
       lang: "ગુજ",
       full: "Full",
       allCats: "All",
-      openNow: "Open now (IST)",
-      closedNow: "Closed now",
+      openNow: "Usually open (IST)",
+      closedNow: "Usually closed",
       center: "Center here",
       copied: "Link copied to clipboard",
       focusHint: "Focus mode — click the map again to bring controls back",
@@ -73,8 +73,8 @@
       lang: "EN",
       full: "પૂર્ણ",
       allCats: "બધા",
-      openNow: "અત્યારે ખુલ્લું છે (IST)",
-      closedNow: "અત્યારે બંધ છે",
+      openNow: "સામાન્ય રીતે ખુલ્લું (IST)",
+      closedNow: "સામાન્ય રીતે બંધ",
       center: "કેન્દ્રિત કરો",
       copied: "લિંક કોપી થઈ ગઈ",
       focusHint: "ફોકસ મોડ — મેનૂ પાછું લાવવા નકશા પર ક્લિક કરો",
@@ -175,14 +175,14 @@
     showNavigationControl: false,
     crossOriginPolicy: "Anonymous",
     gestureSettingsMouse: { clickToZoom: false, dblClickToZoom: true },
-    gestureSettingsTouch: { pinchToZoom: true },
+    gestureSettingsTouch: { pinchToZoom: true, clickToZoom: false },
     animationTime: 0.7,
     blendTime: 0.15,
     maxZoomPixelRatio: 0.74,
     minZoomLevel: Math.max(.5, innerHeight / innerWidth),
     constrainDuringPan: true,
     visibilityRatio: 1,
-    tileSources: [false,true,"transit"].map(plan=>({
+    tileSources: [false,true].map(plan=>({
       tileSource:atlasSource(plan),width:2,x:-.5,y:-.25,opacity:plan?0:1,
     })),
     imageLoaderLimit: 8,
@@ -336,7 +336,7 @@
   }
 
   function isOpenNow(p) {
-    if (p.slug === "subhash-bridge") return null;
+    if (["subhash-bridge","isro-sac"].includes(p.slug)) return null;
     if (p.openH === 0 && p.closeH === 24) return true;
     const { hour, day } = istHour();
     if (Array.isArray(p.closedDays) && p.closedDays.includes(day)) return false;
@@ -348,8 +348,6 @@
   const roadLayer = document.createElement("div");
   roadLayer.className = "roads";
   $("#map").appendChild(roadLayer);
-  const roadEls = new Map();
-  const TIER_ZOOM = [0.23, 0.5, 1.1];
   const categoryIcons = {
     heritage:'<path d="M3 20h18M5 20V9h14v11M10 20v-4a2 2 0 014 0v4M7 9q0-4 5-6 5 2 5 6M3 9h18"/>',
     food:'<path d="M5 9h13v5a6 6 0 01-6 6h-1a6 6 0 01-6-6zM18 10h1a3 3 0 010 6h-2M9 6V3m5 3V3"/>',
@@ -361,39 +359,7 @@
   const PRI = { heritage: 0, waterfront: 1, food: 1, landmarks: 1, areas: 2 };
 
   function drawRoads(kept) {
-    const show = new Map();
-    if (labelsOn && D && D.roads && opened) {
-      const z = centre()[2]*innerWidth/LOGICAL_W;
-      const W = innerWidth, H = innerHeight;
-      D.roads.forEach((r, i) => {
-        if (z < TIER_ZOOM[r[6]]) return;
-        const p = v.viewport.pixelFromPoint(toVp(r[2], r[3]), true);
-        if (p.x < -80 || p.x > W + 80 || p.y < -30 || p.y > H + 30) return;
-        const text = lang === "gu" && r[1] ? r[1] : r[0];
-        const w = text.length * 7.6 + 16, h = 18;
-        const rad = (r[4] * Math.PI) / 180;
-        const c = Math.abs(Math.cos(rad)), sn = Math.abs(Math.sin(rad));
-        const bw = (w * c + h * sn) / 2 + 8, bh = (w * sn + h * c) / 2 + 6;
-        const box = [p.x - bw, p.y - bh, p.x + bw, p.y + bh];
-        if (kept.some((k) => box[0] < k[2] && box[2] > k[0] && box[1] < k[3] && box[3] > k[1])) return;
-        kept.push(box);
-        show.set(i, [p, r, text]);
-      });
-    }
-    for (const [i, el] of roadEls) {
-      if (!show.has(i)) { el.remove(); roadEls.delete(i); }
-    }
-    for (const [i, [p, r, text]] of show) {
-      let el = roadEls.get(i);
-      if (!el) {
-        el = document.createElement("span");
-        el.className = "road";
-        roadLayer.appendChild(el);
-        roadEls.set(i, el);
-      }
-      el.textContent = text;
-      el.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%) rotate(${r[4]}deg)`;
-    }
+    window.paStreets?.draw(roadLayer, kept, labelsOn && opened, lang, v);
   }
 
   let declT = 0;
@@ -407,7 +373,9 @@
     const rank = p=>highlights.includes(p.slug) ? highlights.indexOf(p.slug) : 20 + PRI[p.cat];
     const order = [...D.places].sort((a, b) => (b === current) - (a === current) || rank(a) - rank(b) || a.n - b.n);
     for (const p of order) {
-      const lift=Math.min(innerHeight*.21, density * p.clearance);
+      const point=v.viewport.pixelFromPoint(toVp(p.x,p.y),true);
+      const room=Math.max(0,point.y-(innerWidth<=760?160:122));
+      const lift=Math.min(room,innerHeight*.32, density * p.clearance);
       p.pin.style.setProperty("--lift",lift.toFixed(1)+"px");
     }
     for (const p of order) {
@@ -417,7 +385,7 @@
 
       const r = p.pin.getBoundingClientRect();
       const gap = density < .25 ? 18 : 8;
-      const box = [r.left - gap, r.top - gap, r.right + gap, r.bottom + 6 + Math.min(innerHeight*.21,density*p.clearance)];
+      const box = [r.left - gap, r.top - gap, r.right + gap, r.bottom + 6 + parseFloat(p.pin.style.getPropertyValue("--lift"))];
       const hit = p !== current && (!labelsOn || !matchCat || !matchEpoch ||
         (density < .18 && !highlights.includes(p.slug) && activeCat==="all" && activeEpoch==="all") ||
         r.left<4 || r.right>innerWidth-4 || r.top<5 || r.bottom>innerHeight-4 || kept.some((k) => box[0] < k[2] && box[2] > k[0] && box[1] < k[3] && box[3] > k[1]));
@@ -651,6 +619,7 @@
 
   function openPlace(p, instant = false, zOverride = null) {
     if (!p) return;
+    window.paStreets?.select(null);
     if (current && current.pin) current.pin.classList.remove("on");
     current = p;
     if (p.pin) p.pin.classList.add("on");
@@ -658,7 +627,8 @@
       $$(".pc", strip).forEach((el) => el.setAttribute("aria-current", +el.dataset.n === p.n ? "true" : "false"));
     }
     const open = isOpenNow(p);
-    const extent = {"atal-bridge": 640, "ellis-bridge": 820, "subhash-bridge": 910, "kankaria-lake": 1450, "narendra-modi-stadium": 670, "svpi-airport": 3000};
+    const areaView=p.cat==="areas" || p.cat==="food" || ["dhal-ni-pol","muhafiz-khan-mosque","harkunvar-haveli","dutch-armenian-tombs","rani-sipri-mosque","jagannath-mandir-jamalpur","magen-abraham-synagogue","amrit-varshini-vav","shah-alam-roza"].includes(p.slug);
+    const extent = {"dada-harir-vav":175, "dutch-armenian-tombs":224, "kalupur-railway-station":640, "swaminarayan-kalupur":310, "isro-sac":218, "badshah-no-hajiro":215, "tagore-memorial-hall":248, "atal-bridge": 640, "ellis-bridge": 820, "subhash-bridge": 910, "kankaria-lake": 1450, "narendra-modi-stadium": 670, "svpi-airport": 3000};
     const room = innerWidth>760 ? innerWidth-410 : innerWidth;
     const z = zOverride || LOGICAL_W * room / innerWidth / (extent[p.slug] || (p.cat==="areas" ? 1400 : 390));
     showDock(`
@@ -674,6 +644,7 @@
         </button>
         <div class="meta-badges">
           <span class="badge era">${esc(p.era)}</span>
+          ${areaView ? '<span class="badge">'+pick("Area view","વિસ્તારનું દૃશ્ય")+'</span>' : ""}
           <span class="badge ${open ? "open" : "closed"}">${open===null ? pick("Check local access","સ્થાનિક માહિતી તપાસો") : open ? t("openNow") : t("closedNow")}</span>
         </div>
         <p style="font-weight:600;color:#fff5e6">${esc(p.highlight)}</p>
@@ -722,7 +693,7 @@
       <div class="dock-body">
         <p><b>Aapdu Amdavad</b> is an interactive isometric illustrated map of Greater Ahmedabad, Gujarat. Explore the old city, follow the Sabarmati or head out to Bopal, Vastral and GIFT City.</p>
         <h3>How it works</h3>
-        <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 844,350 building footprints from OpenStreetMap and Overture. Heights, colours and architectural details are illustrative. Cars, rickshaws, boats and the Metro are simulated. City buses use recent GPS reports matched to roads. The airport shows reported positions, including passing aircraft. Railways shows tracks and stations with a link to NTES for train status.</p>
+        <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 844,232 building footprints from OpenStreetMap and Overture. Heights use mapped data or estimates. Colours, façades and rooftop details are illustrations. Area pins and food stops show the surrounding neighbourhood. Cars, rickshaws, boats and the Metro are simulated. City buses use recent GPS reports matched to roads. The Flights panel shows reported positions when receivers have coverage. Play airport simulation starts an illustrated flight. Railways shows tracks and stations with a link to NTES for train status.</p>
         <p>Find the hidden patang in Daily Kite. Everyone gets the same clue each day at midnight in Ahmedabad.</p>
         <h3>Keyboard Shortcuts</h3>
         <div class="keys">
@@ -748,7 +719,8 @@
           <li>Architecture &amp; viewer inspired by <a href="https://pixelchennai.com/" target="_blank" rel="noopener">Pixel Chennai</a> (@rcdexta, MIT) &amp; <a href="https://isometriccities.com/" target="_blank" rel="noopener">Isometric Cities</a>.</li>
           <li>Heritage &amp; food culture companion: <a href="https://www.iamdavad.com/" target="_blank" rel="noopener">I Amdavad</a>.</li>
           <li>Buildings &amp; map geometry: <a href="https://overturemaps.org/" target="_blank" rel="noopener">Overture Maps</a> &amp; © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</li>
-          <li>Buses from Amdavad ONE via <a href="https://api.reclaim.city/docs/">reclaim.city</a>. Aircraft reports from <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL). Weather from AviationWeather (VAAH). Metro rides are simulated.</li>
+          <li>Buses from Amdavad ONE via <a href="https://api.reclaim.city/docs/">reclaim.city</a>. Aircraft reports from <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL). Weather from AviationWeather (VAAH). Metro rides are simulated.</li>
+          <li>Height estimates adapted from <a target="_blank" rel="noopener" href="https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_Research_open-buildings-temporal_v1">Google Open Buildings Temporal v1</a> (2023), <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Contains modified Copernicus Sentinel data (2023).</li>
           <li>Deep-zoom engine: <a href="https://openseadragon.github.io/" target="_blank" rel="noopener">OpenSeadragon</a>.</li>
         </ul>
       </div>
@@ -836,12 +808,7 @@
         }
         if (out.length > 22) break;
       }
-      for (const st of S.streets) {
-        if (norm(st[0]).includes(nq) || norm(st[1]).includes(nq)) {
-          out.push({ kind: "street", label: lang === "gu" && st[1] ? st[1] : st[0], sub: st[5] || "road", x: st[3], y: st[4] });
-        }
-        if (out.length > 32) break;
-      }
+      out.push(...window.paStreets.search(S.streets,q,lang));
       for (const poi of S.pois) {
         if (norm(poi[0]).includes(nq) || norm(poi[1]).includes(nq)) {
           out.push({ kind: "poi", label: lang === "gu" && poi[1] ? poi[1] : poi[0], sub: poi[2], x: poi[3], y: poi[4] });
@@ -866,7 +833,7 @@
         if(out.length>=14)break;
       }
     }
-    const score=h=>[h.label,h.sub].some(s=>norm(s)===nq)?0:norm(h.label).startsWith(nq)?1:h.place?2:3;
+    const score=h=>h.kind==='street' && h.rank===0 ? -1 : [h.label,h.sub].some(s=>norm(s)===nq)?0:norm(h.label).startsWith(nq)?1:h.place?2:3;
     hits = out.sort((a,b)=>score(a)-score(b)).slice(0, 14);
     sel = 0;
     renderResults();
@@ -901,6 +868,7 @@
       return;
     }
     closeDock();
+    window.paStreets?.select(h.kind==='street' ? h : null);
     flyTo(h.x, h.y, LOGICAL_W / (h.kind==="area" ? 1800 : 520));
     toast(h.label);
   }
@@ -944,7 +912,6 @@
   // Layer & Labels & Language
   function transitView(active){
     document.body.classList.toggle('transit-view',active);
-    setLayer(aiOn);
   }
   function setLayer(painted) {
     aiOn = painted;
@@ -953,9 +920,7 @@
     const b = baseItem();
     if (p && b) {
       p.setOpacity(painted ? 0 : 1);
-      const streets=painted&&document.body.classList.contains('transit-view');
-      v.world.getItemAt(2)?.setOpacity(streets?1:0);
-      b.setOpacity(painted&&!streets ? 1 : 0);
+      b.setOpacity(painted?1:0);
     }
     toolEls.layer.setAttribute("aria-pressed", String(!painted));
   }
@@ -1030,7 +995,6 @@
     if (window.icFlights?.click?.(e.position)) return;
     if (window.icMetro?.click?.(e.position)) return;
     if (window.icBus?.click?.(e.position)) return;
-    if (!e.quick) return;
     if (dismissed) { dismissed = false; return; }
     document.body.classList.remove("focus");
   });
@@ -1065,6 +1029,28 @@
     }
   });
 
+  let badgePress=null;
+  document.addEventListener("pointerdown", e=>{
+    const badge=e.target.closest(".pin .b")?.closest(".pin");
+    badgePress=e.isPrimary && e.button===0 && badge ? {badge,id:e.pointerId,x:e.clientX,y:e.clientY,time:performance.now()} : null;
+  },true);
+  document.addEventListener("pointermove", e=>{
+    if(badgePress && Math.hypot(e.clientX-badgePress.x,e.clientY-badgePress.y)>7)badgePress.moved=true;
+  },true);
+  // OpenSeadragon captures the pointer during a pan. Inspect the actual
+  // element under the release, since the event target may be the canvas.
+  document.addEventListener("pointerup", e=>{
+    const press=badgePress;
+    badgePress=null;
+    if(!press || press.id!==e.pointerId || press.moved || !labelsOn ||
+        performance.now()-press.time>650 || Math.hypot(e.clientX-press.x,e.clientY-press.y)>7)return;
+    const here=document.elementFromPoint(e.clientX,e.clientY)?.closest(".pin .b")?.closest(".pin");
+    if(here!==press.badge || here.matches(".hide,.dim"))return;
+    const place=D.places.find(p=>p.pin===here);
+    if(place)queueMicrotask(()=>openPlace(place));
+  },true);
+  for(const type of ["pointercancel","wheel","blur"])window.addEventListener(type,()=>{badgePress=null;},true);
+
   // Boot once OpenSeadragon opens & viewer_data.json loads
   function ready() {
     if (!D || !opened) return;
@@ -1078,8 +1064,10 @@
       });
       el.innerHTML = `<span class="b"><svg viewBox="0 0 24 24">${categoryIcons[p.cat]}</svg><em class="nm">${esc(pname(p))}</em></span><i></i>`;
       v.addOverlay({ element: el, location: toVp(p.x, p.y), placement: OpenSeadragon.Placement.BOTTOM });
-      new OpenSeadragon.MouseTracker({ element: el, clickHandler: () => openPlace(p) });
-      p.clearance=({"nid-paldi":55,"atal-bridge":82,"bhadra-fort":54,"teen-darwaja":37,"sidi-saiyyed-mosque":38,"jama-masjid":76,"narendra-modi-stadium":112,"kankaria-lake":44})[p.slug]||12;
+      // OSD reports click events even after a pan. Require an intentional
+      // tap on the visible badge, never the empty space under its leader.
+      el.dataset.place=p.slug;
+      p.clearance=({"swaminarayan-kalupur":77,"isro-sac":42,"sarkhej-roza":45,"moti-shahi-mahal":60,"hutheesing-jain-temple":58,"dutch-armenian-tombs":41,"kalupur-railway-station":55,"vastrapur-lake":62,"badshah-no-hajiro":45,"tagore-memorial-hall":62,"nid-paldi":55,"atal-bridge":82,"bhadra-fort":54,"teen-darwaja":37,"sidi-saiyyed-mosque":38,"jama-masjid":76,"narendra-modi-stadium":112,"kankaria-lake":44})[p.slug]||12;
       p.pin = el;
     }
 
@@ -1090,7 +1078,7 @@
     const lat = parseFloat(urlQ.get("lat"));
     const lng = parseFloat(urlQ.get("lng"));
     const z = parseFloat(urlQ.get("zoom"));
-    const hit = hash && D.places.find((p) => p.slug === hash || p.slug.startsWith(hash));
+    const hit = hash && D.places.find((p) => p.slug === hash);
 
     if (covered(lng,lat)) {
       const [x, y] = ll2px(lng, lat);
