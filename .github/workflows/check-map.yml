@@ -12,6 +12,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             scripts
+            pipeline
             web/public
             worker
             site-tiles/flights
@@ -23,4 +24,5 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install Pillow==11.2.1 playwright==1.52.0 shapely==2.1.2 numpy==2.2.6
       - run: python scripts/audit_geometry.py --check --roads
+      - run: python pipeline/clear_transit.py --check
       - run: python scripts/check_release.py

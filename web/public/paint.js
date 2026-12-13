@@ -5,7 +5,7 @@ async function cell(x,y) {
   const key = x+"_"+y;
   if (!cells.has(key)) {
     if (cells.size >= 24) cells.delete(cells.keys().next().value);
-    cells.set(key, fetch('/atlas/'+key+'.bin?v=10').then(r => {
+    cells.set(key, fetch('/atlas/'+key+'.bin?v=11').then(r => {
       if (!r.ok) throw Error(r.status);
       return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
     }).catch(e=>{cells.delete(key);throw e;}));

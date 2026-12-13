@@ -33,12 +33,15 @@ with sync_playwright() as pw:
     page=browser.new_page(viewport=dict(width=1000,height=770),device_scale_factor=2,reduced_motion='reduce')
     errors=[]
     page.on('pageerror',lambda e:errors.append(str(e)))
+    # Fixed GPS samples. Browser tile load time must not stretch a four
+    # second bus trip or change the fix on a poll of the same position.
+    trip_start=time.time()-5
     gps=[start]
     def buses(route_request):
         t=time.time()
         x,y=gps[0]
         route_request.fulfill(json=dict(issued=t,buses=[dict(route=rid,id='turn',name=route[0],
-             fix=t-(5 if gps[0]==start else 1),next='Stop',x=x,y=y)]))
+             fix=trip_start+(0 if gps[0]==start else 4),next='Stop',x=x,y=y)]))
     page.route('**/api/buses',buses)
     page.goto(sys.argv[1],wait_until='domcontentloaded')
     page.wait_for_selector('.pin',state='attached')
@@ -62,6 +65,7 @@ with sync_playwright() as pw:
     gps[0]=end
     page.evaluate('document.dispatchEvent(new Event("visibilitychange"))')
     page.wait_for_function('!!icBus.reports[0]?.from',timeout=8000)
+    assert page.evaluate('icBus.reports[0].duration')==4
     page.wait_for_function('([x,y])=>samples.some(([u,v])=>Math.hypot(x-u,y-v)<0.01)',arg=end,timeout=15000)
     samples=page.evaluate('samples')
     max_distance=max(min(off(p,start,b),off(p,b,end)) for p in samples)

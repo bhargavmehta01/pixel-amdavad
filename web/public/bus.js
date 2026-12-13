@@ -272,7 +272,7 @@
   // back from the GPU or changing the underlying city's height and layout.
   const masks=new Map();
   async function makeMask(i,j){
-    const response=await fetch('/atlas/'+i+'_'+j+'.bin?v=10');
+    const response=await fetch('/atlas/'+i+'_'+j+'.bin?v=11');
     if(!response.ok)throw Error('No geometry');
     const data=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).json();
     const c=document.createElement('canvas');
