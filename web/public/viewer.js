@@ -405,6 +405,12 @@
   // URL Sync
   function writeUrl() {
     if (!D || !opened || flight) return;
+    // The first camera update can run before deferred flights.js reads the URL.
+    if (!window.icFlights && urlQ.get("flights") === "1") return;
+    if (dock.dataset.mode === "airport") {
+      history.replaceState(null, "", location.pathname + "?flights=1");
+      return;
+    }
     const [x, y, z] = centre();
     const [lon, lat] = px2ll(x, y);
     const next = current ? `#${current.slug}` : activeCat==="shared" ? "?picks="+encodeURIComponent([...shared].join(",")) : `?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}&zoom=${z.toFixed(2)}`;
@@ -426,6 +432,7 @@
     dock.style.display = "";
     dock.hidden = false;
     document.body.classList.add("dock-open");
+    if (mode === "airport") writeUrl();
     if (was) return;
     dock.classList.add("enter");
     requestAnimationFrame(() => requestAnimationFrame(() => dock.classList.remove("enter")));

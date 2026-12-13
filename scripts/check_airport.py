@@ -54,7 +54,16 @@ def check(browser, width, url):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/api/flights", lambda r: reports(r, live))
     page.set_default_timeout(10000)
+    if not live:
+        # Hold the deferred script until the viewer has written its initial camera URL.
+        page.route("**/flights.js", lambda r: r.fulfill(body="", content_type="application/javascript"), times=1)
     page.goto(url if live else url+"?flights=1", wait_until="domcontentloaded")
+    if not live:
+        page.wait_for_function("window.paApp?.data && viewer.isOpen()")
+        page.evaluate('viewer.raiseEvent("animation-finish")')
+        page.add_script_tag(url="/flights.js?late=1")
+        assert not errors, errors
+        assert page.evaluate("icFlights.on"), "Late flights.js lost the airport link"
     page.wait_for_function("window.icFlights && window.paApp.data")
     if live:
         page.keyboard.press("t")
@@ -82,6 +91,16 @@ def check(browser, width, url):
     assert page.evaluate("icFlights.on")
     page.locator("[data-radar]").click()
     assert not frame.count()
+    page.wait_for_function("!icUi.flying()")
+    page.evaluate('viewer.raiseEvent("animation-finish")')
+    assert "?flights=1" in page.url, page.url
+    if not live:
+        page.reload(wait_until="domcontentloaded")
+        page.wait_for_selector("#air-board")
+        assert page.evaluate("icFlights.on")
+    page.locator(".dock [data-act=close]").click()
+    page.wait_for_function("!icFlights.on")
+    assert "flights=1" not in page.url
     assert not errors, errors
     page.close()
     print(f"Passed {width}px live reports, empty coverage, expiry and regional map controls")
