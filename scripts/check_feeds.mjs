@@ -120,7 +120,7 @@ globalThis.fetch=async (url,opts)=>{
   }
   localCalls++;
   assert.equal(opts.headers.Authorization,'Bearer receiver-test-token');
-  assert.equal(opts.redirect,'error');
+  assert.equal(opts.redirect,'manual');
   return Response.json({now:t,aircraft:[
     {hex:'112233',lat:23.077,lon:72.635+localCalls*.0001,alt_baro:'ground',seen_pos:1},
     {hex:'cd1234',lat:23.08,lon:72.61,alt_baro:1800,seen_pos:500},
@@ -157,7 +157,7 @@ globalThis.fetch=async(url,opts)=>{
   }
   hits++;
   assert.equal(opts.headers['X-Api-Key'],'test-only');
-  assert.equal(opts.redirect,'error');
+  assert.equal(opts.redirect,'manual');
   const a={hex:'abc123',lat:23.077,lon:72.635,alt_baro:3600,seen_pos:1,track:70,gs:120,flight:'IGO321  '};
   return Response.json({now:t,ac:[a,{...a,hex:'abc124',lon:73.17},
     {...a,hex:'abc125',dbFlags:1},{...a,hex:'abc126',dbFlags:4},{...a,hex:'abc127',dbFlags:8},

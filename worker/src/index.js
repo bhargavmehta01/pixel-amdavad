@@ -349,7 +349,7 @@ async function upstream(url, env) {
   const headers={"Accept":"application/json","User-Agent":"AapduAmdavad/1.0 (https://amdavad.mehtaghar.com)"};
   if(url===FIA.url)headers["X-Api-Key"]=env.FLYITALYADSB_API_KEY;
   if(url.startsWith("https://api.adsb.lol/") && env.ADSB_LOL_KEY)headers["x-api-key"]=env.ADSB_LOL_KEY;
-  const response=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(6500)});
+  const response=await fetch(url,{headers,redirect:'manual',signal:AbortSignal.timeout(6500)});
   if(!response.ok)throw Error("upstream "+response.status);
   return response.json();
 }
@@ -421,7 +421,7 @@ async function localAircraft(env){
   if(url.protocol!=="https:" || url.username || url.password)throw Error("invalid receiver URL");
   const headers={Accept:"application/json"};
   if(env.AMD_RECEIVER_TOKEN)headers.Authorization="Bearer "+env.AMD_RECEIVER_TOKEN;
-  const response=await fetch(url.href,{headers,redirect:"error",signal:AbortSignal.timeout(3500)});
+  const response=await fetch(url.href,{headers,redirect:"manual",signal:AbortSignal.timeout(3500)});
   if(!response.ok)throw Error("receiver unavailable");
   const {now,aircraft}=await response.json();
   return {now,ac:aircraft};
