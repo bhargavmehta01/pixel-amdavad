@@ -149,7 +149,7 @@
   body.metro-lines .pin { opacity: 0; pointer-events: none; }
   #metro-panel > .pillbtn { margin-bottom: 14px; }
   .ml { border-top: 1px solid var(--line); } .ml:last-of-type { border-bottom: 1px solid var(--line); }
-  .ml-h { display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 2px; text-align: left; color: var(--cream); }
+  .ml-h { display: flex; align-items: center; gap: 11px; width: 100%; padding: 11px 2px; border: 0; background: transparent; text-align: left; color: var(--cream); cursor: pointer; }
   .ml-h:hover .ml-t b { color: var(--gold); }
   .ml-n { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: 700 13px/1 var(--f-text); }
   .ml-t { flex: 1; min-width: 0; } .ml-t b { display: block; font: 700 15px/1.25 var(--f-text); } .ml-t span { display: block; margin-top: 1px; font: 600 12.5px/1.25 var(--f-sign); color: var(--cream-2); }
@@ -157,7 +157,7 @@
   .ml-h svg { flex: none; width: 16px; height: 16px; color: var(--cream-3); transition: transform .2s var(--ease); } .ml-h[aria-expanded="true"] svg { transform: rotate(90deg); }
   .ml-b { padding: 0 2px 14px; } .ml-ends { margin: 0 0 10px; font-size: 13px; color: var(--cream-2); } .ml-note { margin: 9px 0 0; font-size: 12.5px; color: var(--cream-2); }
   .ml-st { list-style: none; margin: 12px 0 0; padding: 0; }
-  .ml-st li > button { position: relative; display: flex; align-items: center; gap: 7px; width: 100%; min-height: 30px; padding: 5px 6px 5px 30px; border-radius: 8px; text-align: left; color: var(--cream); line-height: 1.3; }
+  .ml-st li > button { position: relative; display: flex; align-items: center; gap: 7px; width: 100%; min-height: 30px; padding: 5px 6px 5px 30px; border: 0; background: transparent; border-radius: 8px; text-align: left; color: var(--cream); line-height: 1.3; cursor: pointer; }
   .ml-st p { flex: 1; min-width: 0; margin: 0; }
   .ml-st li > button::before { content: ''; position: absolute; left: 12px; top: 0; bottom: 0; width: 4px; background: var(--c); }
   .ml-st li:first-child > button::before { top: 50%; } .ml-st li:last-child > button::before { bottom: 50%; }
@@ -173,8 +173,8 @@
   .ml-plan li { padding-left: 14px; position: relative; } .ml-plan li:not(.x)::before { content: ''; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
   .ml-plan li.x { font-size: 12px; color: var(--gold); }
   .ml-src { margin: 14px 0 0; font-size: 12px; color: var(--cream-3); }
-  #metro-card { position: fixed; z-index: 25; left: var(--gap); bottom: var(--gap); width: 304px; padding: 12px 14px 14px; border-radius: 16px; }
-  body.strip-open #metro-card { bottom: calc(var(--gap) + 148px + 8px); } body.dock-open #metro-card { left: calc(var(--gap) + 372px); }
+  #metro-card { position: fixed; z-index: 34; top: auto; left: var(--gap, 14px); bottom: var(--gap, 14px); width: 304px; padding: 12px 14px 14px; border-radius: 16px; }
+  body.strip-open #metro-card { bottom: calc(var(--gap, 14px) + 160px); } body.dock-open #metro-card { left: calc(var(--gap, 14px) + 382px); }
   .mc-line { display: flex; align-items: center; gap: 10px; } .mc-line i { flex: none; width: 10px; height: 24px; border-radius: 4px; }
   .mc-line h2 { margin: 0; font: 700 16px/1.2 var(--f-text); } .mc-line h2 span { display: block; font: 600 12px/1.2 var(--f-sign); color: var(--cream-2); }
   .mc-to { margin: 6px 0 0; font-size: 13px; color: var(--cream-2); }
@@ -201,14 +201,14 @@
   .mc-sight .pillbtn { height: 28px; background: rgba(241, 232, 210, .16); }
   .mc-change { margin: 10px 0 0; } .mc-change small { display: block; margin-bottom: 6px; font-size: 12px; color: var(--cream-2); } .mc-change div { display: flex; flex-wrap: wrap; gap: 6px; }
   .mc-change .pillbtn { height: auto; min-height: 30px; padding: 5px 12px; line-height: 1.25; text-align: left; }
-  #metro-say { position: fixed; z-index: 28; top: 78px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 11px; max-width: min(520px, calc(100vw - 28px)); padding: 9px 16px 9px 12px; border-radius: 14px; line-height: 1.3; pointer-events: none; }
+  #metro-say { position: fixed; z-index: 36; top: 120px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 11px; max-width: min(520px, calc(100vw - 28px)); padding: 9px 16px 9px 12px; border-radius: 14px; line-height: 1.3; pointer-events: none; }
   #metro-say.in { animation: metro-say .5s var(--ease); } @keyframes metro-say { from { opacity: 0; transform: translate(-50%, -10px); } }
   #metro-say > i { flex: none; width: 6px; align-self: stretch; border-radius: 3px; } #metro-say small { display: block; font-size: 12px; color: var(--cream-2); }
   #metro-say b { font-size: 15.5px; font-weight: 700; } #metro-say span { margin-left: 8px; font: 600 13px/1.3 var(--f-sign); color: var(--gold); }
   @media (max-width: 720px) {
-    #metro-card { right: var(--gap); width: auto; bottom: calc(58px + env(safe-area-inset-bottom) + var(--gap)); padding: 9px 11px 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
+    #metro-card { right: var(--gap, 14px); width: auto; bottom: calc(58px + env(safe-area-inset-bottom) + var(--gap, 14px)); padding: 9px 11px 10px; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px; align-items: center; }
     #metro-card > * { grid-column: 1 / -1; } #metro-card .mc-tools { grid-column: 1; grid-row: 3; margin-top: 8px; } #metro-card .mc-foot { grid-column: 2; grid-row: 3; margin: 8px 0 0; }
-    body.strip-open #metro-card { bottom: calc(57px + env(safe-area-inset-bottom) + 132px + 8px); } body.dock-open #metro-card { left: var(--gap); visibility: hidden; }
+    body.strip-open #metro-card { bottom: calc(57px + env(safe-area-inset-bottom) + 140px); } body.dock-open #metro-card { left: var(--gap, 14px); visibility: hidden; }
   }
   </style>`);
   document.body.insertAdjacentHTML('beforeend', `<aside id="metro-card" class="chip" aria-label="Metro ride" hidden>

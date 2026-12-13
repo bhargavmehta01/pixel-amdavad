@@ -576,8 +576,8 @@
   const feet = h => (Math.round(h * 3.281 / 100) * 100).toLocaleString('en-US') + ' ' + cardSay().ft;
   const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: `
-    #flight-card { position: fixed; z-index: 25; left: var(--gap); bottom: var(--gap); width: 296px; padding: 12px 14px 14px; border-radius: 16px; }
-    body.strip-open #flight-card { bottom: calc(var(--gap) + 148px + 8px); } body.dock-open #flight-card { left: calc(var(--gap) + 372px); }
+    #flight-card { position: fixed; z-index: 34; top: auto; left: var(--gap, 14px); bottom: var(--gap, 14px); width: 296px; padding: 12px 14px 14px; border-radius: 16px; }
+    body.strip-open #flight-card { bottom: calc(var(--gap, 14px) + 160px); } body.dock-open #flight-card { left: calc(var(--gap, 14px) + 382px); }
     .fc-h { display: flex; align-items: center; gap: 10px; } .fc-h h2 { flex: 1; margin: 0; font: 700 15px/1.25 var(--f-text); } .fc-h .icon-btn { flex: none; }
     .fc-n { flex: none; height: 28px; padding: 0 9px 0 8px; display: flex; align-items: center; gap: 7px; border-radius: 8px; background: var(--ink); color: var(--gold);
       font: 700 14px/1 var(--f-text); font-variant-numeric: tabular-nums; outline: 1px solid var(--line); white-space: nowrap; }
@@ -586,8 +586,8 @@
     .fc-now { margin: 4px 0 0; font-size: 13.5px; color: var(--cream); font-variant-numeric: tabular-nums; }
     .fc-ac { margin: 3px 0 0; font-size: 12.5px; color: var(--cream-2); }
     .fc-note { margin: 10px 0 0; font-size: 12px; color: var(--cream-3); }
-    @media (max-width: 720px) { #flight-card { right: var(--gap); width: auto; bottom: calc(58px + env(safe-area-inset-bottom) + var(--gap)); }
-      body.strip-open #flight-card { bottom: calc(57px + env(safe-area-inset-bottom) + 132px + 8px); } body.dock-open #flight-card { left: var(--gap); visibility: hidden; } }` }));
+    @media (max-width: 720px) { #flight-card { right: var(--gap, 14px); width: auto; bottom: calc(58px + env(safe-area-inset-bottom) + var(--gap, 14px)); }
+      body.strip-open #flight-card { bottom: calc(57px + env(safe-area-inset-bottom) + 140px); } body.dock-open #flight-card { left: var(--gap, 14px); visibility: hidden; } }` }));
   document.body.insertAdjacentHTML('beforeend', `<aside id="flight-card" class="chip" aria-label="Flight" aria-live="polite" hidden></aside>`);
   const card = document.getElementById('flight-card');
   card.addEventListener('click', e => { if (e.target.closest('[data-x]')) closeCard(); });

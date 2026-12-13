@@ -134,8 +134,8 @@
   #bus-layer { position: absolute; left: 0; top: 0; pointer-events: none; transform-origin: 0 0; }
   #bus-labels { position: absolute; left: 0; top: 0; pointer-events: none; }
   #map.on-bus .openseadragon-canvas { cursor: pointer !important; }
-  #bus-card { position: fixed; z-index: 25; left: var(--gap); bottom: var(--gap); width: 288px; padding: 12px 14px 14px; border-radius: 16px; }
-  body.strip-open #bus-card { bottom: calc(var(--gap) + 148px + 8px); } body.dock-open #bus-card { left: calc(var(--gap) + 372px); } body.riding #bus-card { display: none; }
+  #bus-card { position: fixed; z-index: 34; top: auto; left: var(--gap, 14px); bottom: var(--gap, 14px); width: 288px; padding: 12px 14px 14px; border-radius: 16px; }
+  body.strip-open #bus-card { bottom: calc(var(--gap, 14px) + 160px); } body.dock-open #bus-card { left: calc(var(--gap, 14px) + 382px); } body.riding #bus-card { display: none; }
   .bc-h { display: flex; align-items: center; gap: 10px; } .bc-n, .bl-n { flex: none; min-width: 38px; height: 28px; padding: 0 8px; display: grid; place-items: center; border-radius: 8px; background: ${INK}; color: ${AMBER}; font: 700 13.5px/1 var(--f-text); font-variant-numeric: tabular-nums; outline: 1px solid var(--line); }
   .bl-n.ajl { background: #0f766e; color: #f1f5f9; }
   .bc-h h2 { flex: 1; margin: 0; font: 700 15px/1.25 var(--f-text); } .bc-h .icon-btn { flex: none; }
@@ -148,7 +148,7 @@
   #bus-panel .bl-find .i { width: 16px; height: 16px; color: var(--cream-3); }
   #bus-panel .bl-find input { flex: 1; min-width: 0; height: 100%; background: none; border: 0; outline: 0; color: var(--cream); font-size: 14px; } #bus-panel .bl-find input::placeholder { color: var(--cream-3); }
   .bl-list { list-style: none; margin: 0; padding: 0; } .bl-list li { border-top: 1px solid var(--line); } .bl-list li:last-child { border-bottom: 1px solid var(--line); }
-  .bl-r { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 2px; text-align: left; color: var(--cream); }
+  .bl-r { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 2px; border: 0; background: transparent; text-align: left; color: var(--cream); cursor: pointer; }
   .bl-r:hover .bl-e { color: var(--gold); } .bl-e { flex: 1; min-width: 0; font-size: 13.5px; line-height: 1.3; } .bl-c { flex: none; font-size: 12px; color: var(--cream-2); font-variant-numeric: tabular-nums; }
   #bus-panel .bl-near { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--ink-2); border: 1px solid var(--line); font-size: 13px; line-height: 1.35; color: var(--cream); }
   #bus-panel .bl-near[hidden] { display: none; } #bus-panel .bl-near .pillbtn { flex: none; }
@@ -156,14 +156,14 @@
   .bl-one { padding: 2px 0 6px; } .bl-one > .pillbtn .i { width: 14px; height: 14px; } .bl-one .bl-head { display: flex; align-items: center; gap: 11px; margin: 12px 0 6px; } .bl-one .bl-head b.bl-e { font-weight: 700; font-size: 15px; }
   .bl-now { margin: 0 0 10px; font-size: 13px; color: var(--cream-2); }
   .bl-dirs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 10px; } .bl-dirs .pillbtn { height: auto; min-height: 30px; padding: 5px 12px; line-height: 1.25; text-align: left; } .bl-dirs .pillbtn[aria-pressed="true"] { background: ${AMBER}; color: ${INK}; }
-  .bl-st { list-style: none; margin: 0; padding: 0; } .bl-st li > button { position: relative; display: block; width: 100%; padding: 5px 6px 5px 30px; border-radius: 8px; text-align: left; color: var(--cream); font-size: 13px; line-height: 1.3; }
+  .bl-st { list-style: none; margin: 0; padding: 0; } .bl-st li > button { position: relative; display: block; width: 100%; padding: 5px 6px 5px 30px; border: 0; background: transparent; border-radius: 8px; text-align: left; color: var(--cream); font-size: 13px; line-height: 1.3; cursor: pointer; }
   .bl-st li > button::before { content: ''; position: absolute; left: 12px; top: 0; bottom: 0; width: 4px; background: ${AMBER}; } .bl-st li:first-child > button::before { top: 50%; } .bl-st li:last-child > button::before { bottom: 50%; }
   .bl-st li > button i { position: absolute; left: 8px; top: 50%; width: 12px; height: 12px; margin-top: -6px; border-radius: 50%; background: #fffaf0; border: 2px solid var(--ink); box-sizing: border-box; }
   .bl-st li > button:hover { background: var(--ink-3); }
   .credit .bus-credit::before { content: ' · '; }
   @media (max-width: 720px) {
-    #bus-card { right: var(--gap); width: auto; bottom: calc(58px + env(safe-area-inset-bottom) + var(--gap)); }
-    body.strip-open #bus-card { bottom: calc(57px + env(safe-area-inset-bottom) + 132px + 8px); } body.dock-open #bus-card { left: var(--gap); visibility: hidden; }
+    #bus-card { right: var(--gap, 14px); width: auto; bottom: calc(58px + env(safe-area-inset-bottom) + var(--gap, 14px)); }
+    body.strip-open #bus-card { bottom: calc(57px + env(safe-area-inset-bottom) + 140px); } body.dock-open #bus-card { left: var(--gap, 14px); visibility: hidden; }
   }
   </style>`);
   document.body.insertAdjacentHTML('beforeend', `<aside id="bus-card" class="chip" aria-label="Bus" aria-live="polite" hidden></aside>`);
