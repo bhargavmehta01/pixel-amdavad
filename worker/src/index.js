@@ -7,9 +7,9 @@
  */
 
 const GH_PAGES_BASE = "https://bhargavmehta01.github.io/pixel-amdavad";
-const GH_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/989459aa2ad8edd32b7d30de0ded235ef50d6833/site-tiles";
-const GH_WEB_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/989459aa2ad8edd32b7d30de0ded235ef50d6833/web/public";
-const REV = "v6-32k";
+const GH_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/82ba44930fe84a1fc62b09799e3d4a1069a836fd/site-tiles";
+const GH_WEB_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/82ba44930fe84a1fc62b09799e3d4a1069a836fd/web/public";
+const REV = "v7-65k";
 
 // Quadratic lon/lat -> 32768x16384 isometric pixel fit (from out/meta.json)
 const GEO_C0 = [72.5775, 23.047];
@@ -188,6 +188,10 @@ async function handleMemories(request, env, url) {
     const lng = Number(body.lng);
 
     if (!text || text.length < 2) return jsonRes({ error: "Memory text too short" }, 400);
+    if (/https?:\/\/|www\./i.test(text)) return jsonRes({ error: "Links are not allowed in memories" }, 400);
+    if (year && (!/^\d{4}$/.test(year) || Number(year) < 1900 || Number(year) > new Date().getUTCFullYear())) {
+      return jsonRes({ error: "Year must be between 1900 and current year" }, 400);
+    }
     if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(lat) || !Number.isFinite(lng)) {
       return jsonRes({ error: "Invalid coordinates" }, 400);
     }
@@ -230,7 +234,7 @@ async function handleMemoryFlag(request, env, id) {
   return jsonRes({ ok: true, id });
 }
 
-async function handleReports(request, env) {
+async function handleReports(request, env, url) {
   if (request.method === "GET") {
     const rows = await env.DB.prepare(
       "SELECT id, x, y, lat, lng, category, note, created_at FROM reports ORDER BY created_at DESC LIMIT 100"
@@ -255,13 +259,24 @@ async function handleReports(request, env) {
     if (!Number.isFinite(x) || !Number.isFinite(y)) return jsonRes({ error: "Invalid coordinates" }, 400);
 
     const id = crypto.randomUUID();
+    const token = crypto.randomUUID();
     const now = Math.floor(Date.now() / 1000);
     await env.DB.prepare(
-      "INSERT INTO reports (id, x, y, lat, lng, category, note, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"
-    ).bind(id, x, y, Number.isFinite(lat) ? lat : 0, Number.isFinite(lng) ? lng : 0, category, note, now).run();
+      "INSERT INTO reports (id, x, y, lat, lng, category, note, token, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
+    ).bind(id, x, y, Number.isFinite(lat) ? lat : 0, Number.isFinite(lng) ? lng : 0, category, note, token, now).run();
 
     logEvent("report_created", { id, category });
-    return jsonRes({ ok: true, id, created_at: now }, 201);
+    return jsonRes({ ok: true, id, token, created_at: now }, 201);
+  }
+  if (request.method === "DELETE") {
+    const id = url.pathname.split("/").pop();
+    const token = request.headers.get("x-report-token") || url.searchParams.get("token") || "";
+    if (!id || !token) return jsonRes({ error: "Missing id or token" }, 400);
+    const res = await env.DB.prepare(
+      "DELETE FROM reports WHERE id = ?1 AND token = ?2"
+    ).bind(id, token).run();
+    if (!res.meta?.changes) return jsonRes({ error: "Not found or unauthorized" }, 404);
+    return jsonRes({ ok: true, id });
   }
   return jsonRes({ error: "Method Not Allowed" }, 405);
 }
@@ -616,8 +631,8 @@ export default {
       return handleMemories(request, env, url);
     }
 
-    if (path === "/api/reports") {
-      return handleReports(request, env);
+    if (path === "/api/reports" || path.startsWith("/api/reports/")) {
+      return handleReports(request, env, url);
     }
 
     if (path === "/api/flights") {
