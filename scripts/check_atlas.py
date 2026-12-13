@@ -86,7 +86,7 @@ def check_browser(base):
             assert abs(page.evaluate('viewer.viewport.getZoom(true)')-2.8)<.01
             page.evaluate('viewer.viewport.zoomTo(65,null,true)')
             page.wait_for_event("worker",timeout=5000) if not page.workers else None
-            page.wait_for_function('viewer.world.getItemAt(0).getFullyLoaded()')
+            page.wait_for_function('viewer.world.getItemAt(0).getFullyLoaded()',timeout=90000)
             assert page.workers[0].evaluate('cells.size')>0
             def press(selector):
                 el=page.locator(selector).first

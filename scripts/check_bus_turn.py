@@ -43,7 +43,7 @@ with sync_playwright() as pw:
     page.wait_for_function('icBus.reports.length===1')
     page.locator('[data-route="2945"]').click()
     page.locator('[data-bus="turn"]').click()
-    page.wait_for_function('viewer.world.getItemAt(2).getFullyLoaded()')
+    page.wait_for_function('viewer.world.getItemAt(2).getFullyLoaded()',timeout=90000)
     page.emulate_media(reduced_motion='no-preference')
     page.evaluate("""()=>{
         const ctx=document.querySelector('#bus-layer').getContext('2d');

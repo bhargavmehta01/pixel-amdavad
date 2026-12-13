@@ -17,6 +17,10 @@ def exercise(browser,w):
     p.set_default_timeout(20000)
     errors=[]
     p.on('pageerror',lambda e:errors.append(str(e)))
+    def check_map_response(response):
+        if response.status>=400 and response.url.startswith((base+'atlas/',base+'overview/',base+'plan/')):
+            errors.append(f'{response.status} {response.url}')
+    p.on('response',check_map_response)
     def buses(r):
         t=time.time()
         good=dict(id='test',name=route[0],route='2945',fix=t-5,x=x,y=y,next='Example')
@@ -35,10 +39,22 @@ def exercise(browser,w):
     p.route('**/api/flights',sky)
     p.goto(base+'?lat=23.01857&lng=72.52015&zoom=1.12',wait_until='domcontentloaded')
     p.wait_for_function('window.paApp?.data && viewer.world.getItemCount()===3')
-    for x0,y0 in [(72.464,23.03),(72.66,22.995),(72.68555,23.15335),(72.4937,23.0799)]:
+    p.evaluate('''()=>{
+        window.failedTiles=[];
+        viewer.addHandler('tile-load-failed',e=>failedTiles.push(String(e.message)))
+    }''')
+    for area,x0,y0 in [('Bopal',72.464,23.03),('Vastral',72.66,22.995),
+                       ('GIFT City',72.68555,23.15335),('Science City',72.4937,23.0799)]:
+        start=time.monotonic()
+        print(f'Loading {area} at {w}px',flush=True)
         p.evaluate('([x,y])=>paApp.flyTo(...paApp.ll2px(x,y),42,true)',[x0,y0])
         p.wait_for_timeout(300)
-        p.wait_for_function('viewer.world.getItemAt(0).getFullyLoaded()')
+        # A headless worker without GPU acceleration can take longer to
+        # finish every high-resolution tile than to show the overview.
+        p.wait_for_function('failedTiles.length || viewer.world.getItemAt(0).getFullyLoaded()',timeout=90000)
+        failed=p.evaluate('failedTiles')
+        assert not failed and not errors,(area,failed,errors)
+        print(f'All {area} tiles ready after {time.monotonic()-start:.2f}s',flush=True)
         assert abs(p.evaluate('paApp.px2ll(...Object.values(paApp.fromVp(viewer.viewport.getCenter(true))))[0]')-x0)<.0001
     def click(q):
         a=p.locator(q).first
@@ -63,7 +79,7 @@ def exercise(browser,w):
     click('[data-agency="AJL"]')
     click('[data-route="2945"]')
     click('[data-bus="test"]')
-    p.wait_for_function('viewer.world.getItemAt(2).getFullyLoaded()')
+    p.wait_for_function('viewer.world.getItemAt(2).getFullyLoaded()',timeout=90000)
     assert p.evaluate('document.querySelector("#bus-layer").width')==2*w
     assert p.evaluate('viewer.world.getItemAt(2).getOpacity()')==1
     p.evaluate('Date.now=realNow')

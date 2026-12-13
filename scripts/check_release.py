@@ -10,7 +10,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 
 
+class TileServer(ThreadingHTTPServer):
+    # A desktop view at 2× density requests several dozen cells in a burst.
+    request_queue_size = 128
+
+
 class Preview(SimpleHTTPRequestHandler):
+    protocol_version = 'HTTP/1.1'
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=ROOT / 'web/public', **kwargs)
 
@@ -26,6 +33,7 @@ class Preview(SimpleHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_POST(self):
+        self.rfile.read(int(self.headers.get('Content-Length', 0)))
         if self.path == '/api/presence':
             return self.reply({'online': 1})
         self.send_error(404)
@@ -51,7 +59,7 @@ if __name__ == '__main__':
     for js in [*sorted((ROOT / 'web/public').glob('*.js')), ROOT / 'worker/src/index.js']:
         run('node', '--check', js)
     run('node', 'scripts/check_feeds.mjs')
-    with ThreadingHTTPServer(('127.0.0.1', 0), Preview) as server:
+    with TileServer(('127.0.0.1', 0), Preview) as server:
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f'http://127.0.0.1:{server.server_port}/'
         try:
