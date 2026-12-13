@@ -465,7 +465,7 @@ body.labels .pin .b .nm { display: inline; }
   gap: 6px;
 }
 body.dock-open .strip {
-  left: 398px;
+  left: 398px !important;
 }
 .strip.enter { opacity: 0; transform: translateY(18px); }
 
@@ -805,16 +805,16 @@ body.dock-open .strip {
 
 @media (max-width: 720px) {
   .mini, .credit { display: none; }
-  .brand { right: 10px; max-width: calc(100vw - 20px); }
+  .brand { top: 10px; left: 10px; right: 10px; max-width: calc(100vw - 20px); gap: 6px; }
   .topright {
-    top: 94px;
+    top: 104px;
     left: 10px;
     right: 10px;
     max-width: calc(100vw - 20px);
     align-items: stretch;
   }
   .search { width: 100%; }
-  .strip, body.dock-open .strip { left: 14px; right: 14px; bottom: 10px; }
+  .strip, body.dock-open .strip { left: 10px !important; right: 10px; bottom: 10px; }
   .dock {
     top: auto;
     left: 10px;
@@ -823,7 +823,7 @@ body.dock-open .strip {
     width: auto;
     max-height: 55vh;
   }
-  .tools { max-width: 100%; }
+  .tools { max-width: 100%; justify-content: flex-start; }
   .tool span { display: none; }
   .tool { padding: 7px 8px; }
 }
