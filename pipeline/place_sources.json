@@ -1,0 +1,1248 @@
+{
+  "bhadra-fort": {
+    "kind": "building",
+    "label": "Bhadra fort",
+    "footprint": 4022505316,
+    "link": "https://www.openstreetmap.org/way/1136222353",
+    "point": [
+      23.024,
+      72.58124
+    ]
+  },
+  "teen-darwaja": {
+    "kind": "site",
+    "label": "Teen Darwaza",
+    "link": "https://www.openstreetmap.org/node/2377178507",
+    "point": [
+      23.0243491,
+      72.5845551
+    ],
+    "heritage": "https://heritage.ahmedabadcity.gov.in/details/71/heritage_site/en"
+  },
+  "jama-masjid": {
+    "kind": "building",
+    "footprint": 3859228289,
+    "link": "https://heritage.ahmedabadcity.gov.in/details/76/heritage_site/evening-walk/en",
+    "point": [
+      23.02385,
+      72.58696
+    ],
+    "architecture": "https://gujarattourism.com/central-zone/ahmedabad/jama--jumma--masjid.html"
+  },
+  "sidi-saiyyed-mosque": {
+    "kind": "building",
+    "label": "Sidi Saiyad Mosque",
+    "footprint": 901603698,
+    "link": "https://www.openstreetmap.org/way/323895534",
+    "point": [
+      23.02702,
+      72.58101
+    ],
+    "heritage": "https://heritage.ahmedabadcity.gov.in/details/67/heritage_site/en"
+  },
+  "badshah-no-hajiro": {
+    "kind": "building",
+    "label": "Tomb of ahmad shah",
+    "footprint": 3729848453,
+    "link": "https://www.openstreetmap.org/node/10591957837",
+    "point": [
+      23.023791,
+      72.5879279
+    ]
+  },
+  "rani-sipri-mosque": {
+    "kind": "site",
+    "link": "https://heritage.ahmedabadcity.gov.in/details/75/heritage_site/tourism-details/en",
+    "point": [
+      23.01729,
+      72.59017
+    ]
+  },
+  "sidi-bashir-minars": {
+    "kind": "building",
+    "label": "Sidi Bashid mosque, the shaking minarets",
+    "footprint": 878541260,
+    "link": "https://www.openstreetmap.org/node/11097501505",
+    "point": [
+      23.0236944,
+      72.5996948
+    ],
+    "heritage": "https://heritage.ahmedabadcity.gov.in/details/608/heritage_site/en",
+    "architecture": "https://www.archnet.org/sites/18386",
+    "heightMetres": 21.18
+  },
+  "hutheesing-jain-temple": {
+    "kind": "building",
+    "label": "Hutheesing Jain Temple",
+    "footprint": 4143270621,
+    "link": "https://www.openstreetmap.org/way/322229926",
+    "point": [
+      23.040828,
+      72.589666
+    ]
+  },
+  "swaminarayan-kalupur": {
+    "kind": "building",
+    "footprint": 1099545035,
+    "link": "https://www.openstreetmap.org/relation/13615711",
+    "point": [
+      23.029839,
+      72.591361
+    ]
+  },
+  "harkunvar-haveli": {
+    "kind": "building",
+    "label": "Harkuvar Setanin Haveli",
+    "outline": [
+      [
+        40249.34,
+        17521.02
+      ],
+      [
+        40259.02,
+        17501.64
+      ],
+      [
+        40283.16,
+        17505.9
+      ],
+      [
+        40273.5,
+        17525.26
+      ],
+      [
+        40249.34,
+        17521.02
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/49396521",
+    "point": [
+      23.0251645,
+      72.5906634
+    ],
+    "heritage": "https://heritage.ahmedabadcity.gov.in/details/405/heritage_site/en",
+    "footprint": 1408148130
+  },
+  "fernandez-bridge": {
+    "kind": "street",
+    "label": "Fernandes Bridge",
+    "line": [
+      [
+        40212.16,
+        17667.76
+      ],
+      [
+        40249.01,
+        17643.18
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/49396517",
+    "point": [
+      23.0245922,
+      72.5898941
+    ]
+  },
+  "dada-harir-vav": {
+    "kind": "building",
+    "label": "Dada Harir Stepwell",
+    "footprint": 2787014643,
+    "link": "https://www.openstreetmap.org/node/3195844534",
+    "point": [
+      23.0406958,
+      72.6054713
+    ]
+  },
+  "sarkhej-roza": {
+    "kind": "building",
+    "label": "Sarkhej Roza",
+    "footprint": 458701046,
+    "link": "https://www.openstreetmap.org/way/499625055",
+    "point": [
+      22.993613,
+      72.505626
+    ]
+  },
+  "shah-alam-roza": {
+    "kind": "building",
+    "label": "Shah E Alam Roza",
+    "footprint": 2153180380,
+    "link": "https://www.openstreetmap.org/node/4486861230",
+    "point": [
+      22.9940973,
+      72.5895788
+    ]
+  },
+  "calico-museum": {
+    "kind": "building",
+    "label": "Calico Textile Museum",
+    "footprint": 3206762625,
+    "link": "https://www.openstreetmap.org/way/322218324",
+    "point": [
+      23.05418,
+      72.592476
+    ]
+  },
+  "magen-abraham-synagogue": {
+    "kind": "building",
+    "overture": "95599d1f-c2ca-464f-a4a1-09cab032b939",
+    "release": "2026-11-18.0",
+    "label": "Magen Abraham Synagogue",
+    "footprint": 1644238063,
+    "link": "https://explore.overturemaps.org/?mode=explore&feature=places.place.95599d1f-c2ca-464f-a4a1-09cab032b939#18/23.0220384/72.5840293",
+    "point": [
+      23.0220384,
+      72.5840293
+    ],
+    "heritage": "https://heritage.ahmedabadcity.gov.in/details/81/heritage_site/en"
+  },
+  "amrit-varshini-vav": {
+    "kind": "site",
+    "label": "Amritavarshini Vav",
+    "link": "https://www.openstreetmap.org/node/4937816350",
+    "point": [
+      23.0246644,
+      72.5971063
+    ],
+    "heritage": "https://heritage.ahmedabadcity.gov.in/details/132/heritage_site/en"
+  },
+  "moti-shahi-mahal": {
+    "kind": "building",
+    "label": "Sardar Patel National Memorial",
+    "footprint": 3365465342,
+    "link": "https://www.openstreetmap.org/way/322223567",
+    "point": [
+      23.0613,
+      72.591228
+    ]
+  },
+  "lalbhai-dalpatbhai-museum": {
+    "kind": "building",
+    "label": "Lalbhai Dalpatbhai Museum",
+    "footprint": 3485778413,
+    "link": "https://www.openstreetmap.org/node/4738144322",
+    "point": [
+      23.0331715,
+      72.5498983
+    ]
+  },
+  "jagannath-mandir-jamalpur": {
+    "kind": "building",
+    "label": "Jagannath Mandir, Temple",
+    "footprint": 2326625660,
+    "link": "https://www.openstreetmap.org/node/440375393",
+    "point": [
+      23.0114213,
+      72.5810755
+    ]
+  },
+  "muhafiz-khan-mosque": {
+    "kind": "site",
+    "link": "https://images.bhaskarassets.com/web2images/960/2025/05/drone-camera-notification_1746547809.pdf#page=10",
+    "point": [
+      23.03429,
+      72.5879
+    ],
+    "architecture": "https://collections.lacma.org/object/55283"
+  },
+  "dhal-ni-pol": {
+    "kind": "area",
+    "link": "https://www.mahilahousingtrust.org/wp-content/uploads/2024/07/Dhal-Ni-Pol_Publication-by-MHT.pdf#page=13",
+    "point": [
+      23.018083,
+      72.590144
+    ]
+  },
+  "atal-bridge": {
+    "kind": "bridge",
+    "label": "Atal Pedestrian Bridge",
+    "line": [
+      [
+        38715.05,
+        20176.53
+      ],
+      [
+        39340.35,
+        19869.24
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/1054164725",
+    "point": [
+      23.0164018,
+      72.5755611
+    ]
+  },
+  "sabarmati-ashram": {
+    "kind": "building",
+    "label": "Hridaya Kunj",
+    "footprint": 3183589299,
+    "link": "https://www.openstreetmap.org/way/776683594",
+    "point": [
+      23.0599245,
+      72.5807919
+    ]
+  },
+  "kankaria-lake": {
+    "kind": "site",
+    "label": "Kankaria Lake",
+    "footprint": 3889319168,
+    "link": "https://www.openstreetmap.org/way/29340465",
+    "point": [
+      23.0063,
+      72.6012
+    ]
+  },
+  "sabarmati-riverfront-park": {
+    "kind": "street",
+    "label": "Sabarmati Riverfront Promenade",
+    "line": [
+      [
+        36566.32,
+        19152.7
+      ],
+      [
+        36931.14,
+        19294.09
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/173009526",
+    "point": [
+      23.0256118,
+      72.5736726
+    ]
+  },
+  "vastrapur-lake": {
+    "kind": "lake",
+    "label": "Vastrapur Lake",
+    "link": "https://www.openstreetmap.org/way/135070029",
+    "point": [
+      23.038412,
+      72.528937
+    ]
+  },
+  "subhash-bridge": {
+    "kind": "bridge",
+    "label": "Subhash Bridge",
+    "line": [
+      [
+        31335.76,
+        13928.35
+      ],
+      [
+        31991.37,
+        14048.66
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/167602950",
+    "point": [
+      23.061168,
+      72.5858601
+    ]
+  },
+  "ellis-bridge": {
+    "kind": "bridge",
+    "label": "Old Ellis Bridge",
+    "line": [
+      [
+        37539.94,
+        19431.38
+      ],
+      [
+        37813.36,
+        19314.86
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/605630971",
+    "point": [
+      23.0223855,
+      72.5752416
+    ]
+  },
+  "dutch-armenian-tombs": {
+    "kind": "site",
+    "label": "Dutch and Armenian Tombs",
+    "link": "https://www.openstreetmap.org/node/5112859247",
+    "point": [
+      23.0057035,
+      72.5975871
+    ]
+  },
+  "manek-chowk": {
+    "kind": "area",
+    "label": "Manel Chowk",
+    "link": "https://www.openstreetmap.org/node/4486513046",
+    "point": [
+      23.0231798,
+      72.5889516
+    ]
+  },
+  "bhatiyar-gali": {
+    "kind": "street",
+    "link": "https://indiarestros.com/r/bhatyar-galli-ahmedabad-4sjvzsxyej",
+    "point": [
+      23.02485,
+      72.58384
+    ]
+  },
+  "chandravilas": {
+    "kind": "venue",
+    "label": "Chandravilas Restaurant",
+    "link": "https://www.openstreetmap.org/node/14067660558",
+    "point": [
+      23.024425,
+      72.5893682
+    ]
+  },
+  "lucky-tea-stall": {
+    "kind": "venue",
+    "label": "Lucky Tea Shop",
+    "link": "https://www.openstreetmap.org/node/3306683251",
+    "point": [
+      23.027562,
+      72.5811204
+    ]
+  },
+  "das-khaman": {
+    "kind": "venue",
+    "overture": "09420193-d449-45c5-b3f6-b2842bfc3a3e",
+    "release": "2026-11-18.0",
+    "label": "Das Khaman Since 1922",
+    "link": "https://explore.overturemaps.org/?mode=explore&feature=places.place.09420193-d449-45c5-b3f6-b2842bfc3a3e#18/23.0228/72.58648",
+    "point": [
+      23.0228,
+      72.58648
+    ]
+  },
+  "raipur-bhajiya": {
+    "kind": "venue",
+    "overture": "1329920d-4032-429d-a489-1dc173fa01e4",
+    "release": "2026-11-18.0",
+    "label": "Raipur Bhajiya House",
+    "link": "https://explore.overturemaps.org/?mode=explore&feature=places.place.1329920d-4032-429d-a489-1dc173fa01e4#18/23.0175802/72.5950723",
+    "point": [
+      23.0175802,
+      72.5950723
+    ]
+  },
+  "oshwal-breakfast": {
+    "kind": "venue",
+    "overture": "1ec9110a-0b5b-4d8c-91e2-118a655a7efd",
+    "release": "2026-11-18.0",
+    "label": "Oshwal",
+    "link": "https://explore.overturemaps.org/?mode=explore&feature=places.place.1ec9110a-0b5b-4d8c-91e2-118a655a7efd#18/23.0416337/72.569706",
+    "point": [
+      23.0416337,
+      72.569706
+    ]
+  },
+  "agashiye": {
+    "kind": "venue",
+    "label": "Agashiye Restaurant",
+    "link": "https://www.openstreetmap.org/node/1973442552",
+    "point": [
+      23.0270378,
+      72.5816167
+    ]
+  },
+  "gordhan-thal": {
+    "kind": "venue",
+    "label": "Gordhan Thal",
+    "link": "https://www.openstreetmap.org/node/9123477265",
+    "point": [
+      23.0359596,
+      72.5111196
+    ]
+  },
+  "kandoi-bhogilal": {
+    "kind": "venue",
+    "label": "bhogilal mulchand",
+    "link": "https://www.openstreetmap.org/node/3293760661",
+    "point": [
+      23.0368824,
+      72.5694452
+    ]
+  },
+  "law-garden-khau-gali": {
+    "kind": "street",
+    "label": "Happy Street",
+    "line": [
+      [
+        34035.47,
+        20412.71
+      ],
+      [
+        34008.98,
+        20475.15
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/167457329",
+    "point": [
+      23.0256198,
+      72.5612086
+    ]
+  },
+  "hl-college-road": {
+    "kind": "street",
+    "label": "HL College of Commerce",
+    "link": "https://www.openstreetmap.org/way/318707625",
+    "point": [
+      23.036262,
+      72.555243
+    ]
+  },
+  "induben-khakhrawala": {
+    "kind": "venue",
+    "label": "Induben Khakhrawala",
+    "link": "https://www.openstreetmap.org/node/3242226332",
+    "point": [
+      23.0325848,
+      72.5613239
+    ]
+  },
+  "new-irani-restaurant": {
+    "kind": "venue",
+    "overture": "d0b784b8-f579-41ca-8759-9bd21347f15a",
+    "release": "2026-11-18.0",
+    "label": "Irani Restaurant",
+    "link": "https://explore.overturemaps.org/?mode=explore&feature=places.place.d0b784b8-f579-41ca-8759-9bd21347f15a#18/23.0251222/72.5830975",
+    "point": [
+      23.0251222,
+      72.5830975
+    ]
+  },
+  "ambica-dalvada": {
+    "kind": "venue",
+    "overture": "aa37ee3c-8fb4-4248-981b-0b5e9827c084",
+    "release": "2026-11-18.0",
+    "label": "Ambica Dalwada Centre HO",
+    "link": "https://explore.overturemaps.org/?mode=explore&feature=places.place.aa37ee3c-8fb4-4248-981b-0b5e9827c084#18/23.0362533/72.5551418",
+    "point": [
+      23.0362533,
+      72.5551418
+    ]
+  },
+  "narendra-modi-stadium": {
+    "kind": "building",
+    "label": "Narendra Modi Stadium",
+    "footprint": 112960878,
+    "link": "https://www.openstreetmap.org/way/776718456",
+    "point": [
+      23.0918,
+      72.59734
+    ]
+  },
+  "iim-ahmedabad": {
+    "kind": "site",
+    "label": "Louis Kahn Plaza",
+    "link": "https://www.openstreetmap.org/way/1007416239",
+    "point": [
+      23.031976,
+      72.535617
+    ]
+  },
+  "cept-university": {
+    "kind": "building",
+    "label": "Ahmedabad ni Gufa",
+    "footprint": 3903762000,
+    "link": "https://www.openstreetmap.org/node/3239361168",
+    "point": [
+      23.0362323,
+      72.5496859
+    ]
+  },
+  "mill-owners-association": {
+    "kind": "building",
+    "label": "The Mill Owner's Building of Le Corbusier",
+    "footprint": 3784392426,
+    "link": "https://www.openstreetmap.org/node/5653514221",
+    "point": [
+      23.0326231,
+      72.5709891
+    ]
+  },
+  "sanskar-kendra": {
+    "kind": "building",
+    "label": "Sanskar Kendra",
+    "footprint": 2861909966,
+    "link": "https://www.openstreetmap.org/way/310672768",
+    "point": [
+      23.013095,
+      72.569404
+    ]
+  },
+  "tagore-memorial-hall": {
+    "kind": "building",
+    "label": "Tagore Hall",
+    "footprint": 3063038838,
+    "link": "https://www.openstreetmap.org/way/310672930",
+    "point": [
+      23.012892,
+      72.571064
+    ]
+  },
+  "svpi-airport": {
+    "kind": "building",
+    "label": "Ahmedabad Airport International Terminal",
+    "footprint": 4126749608,
+    "link": "https://www.openstreetmap.org/way/172369233",
+    "point": [
+      23.074689,
+      72.62417
+    ]
+  },
+  "kalupur-railway-station": {
+    "kind": "building",
+    "label": "Ahmedabad Junction",
+    "footprint": 1807800676,
+    "link": "https://www.openstreetmap.org/node/2669084968",
+    "point": [
+      23.0263312,
+      72.601
+    ]
+  },
+  "isro-sac": {
+    "kind": "building",
+    "label": "ISRO, Ahmedabad",
+    "footprint": 2814565240,
+    "link": "https://www.openstreetmap.org/way/451864540",
+    "point": [
+      23.02738,
+      72.517569
+    ]
+  },
+  "gujarat-university": {
+    "kind": "site",
+    "label": "Gujarat University",
+    "outline": [
+      [
+        27128.67,
+        20633.16
+      ],
+      [
+        27260.02,
+        20619.54
+      ],
+      [
+        27431.5,
+        20601.97
+      ],
+      [
+        27589.94,
+        20577.63
+      ],
+      [
+        27642.49,
+        20565.28
+      ],
+      [
+        27715.71,
+        20551.26
+      ],
+      [
+        27839.78,
+        20507.92
+      ],
+      [
+        27982.25,
+        20458.04
+      ],
+      [
+        28346.8,
+        20304.34
+      ],
+      [
+        28526.65,
+        20228.08
+      ],
+      [
+        29145.87,
+        20561.82
+      ],
+      [
+        28973.24,
+        20670.23
+      ],
+      [
+        28626.23,
+        20870.09
+      ],
+      [
+        28360.32,
+        21040.22
+      ],
+      [
+        28104.92,
+        21251.62
+      ],
+      [
+        27889.39,
+        21434.22
+      ],
+      [
+        27828.06,
+        21484.06
+      ],
+      [
+        27728.52,
+        21520.3
+      ],
+      [
+        27622.49,
+        21537.13
+      ],
+      [
+        27373.35,
+        21557.79
+      ],
+      [
+        27354.64,
+        21509.82
+      ],
+      [
+        27128.67,
+        20633.16
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/328552718",
+    "point": [
+      23.03745,
+      72.54361
+    ]
+  },
+  "gujarat-vidyapith": {
+    "kind": "building",
+    "label": "Gujrat Vidhyapeeth",
+    "footprint": 1160293512,
+    "link": "https://www.openstreetmap.org/node/4486700549",
+    "point": [
+      23.0441852,
+      72.5692947
+    ]
+  },
+  "nid-paldi": {
+    "kind": "building",
+    "footprint": 1457756899,
+    "link": "https://www.nid.edu/about/campuses/ahmedabad-campus.html",
+    "point": [
+      23.01119,
+      72.56961
+    ]
+  },
+  "parimal-garden": {
+    "kind": "park",
+    "label": "Parimal Garden",
+    "outline": [
+      [
+        34048.72,
+        21667.33
+      ],
+      [
+        34015.9,
+        21674.43
+      ],
+      [
+        33997.97,
+        21678.2
+      ],
+      [
+        33976.34,
+        21652.9
+      ],
+      [
+        33923.87,
+        21679.47
+      ],
+      [
+        33891.32,
+        21648.95
+      ],
+      [
+        33872.88,
+        21629.34
+      ],
+      [
+        33857.75,
+        21609.21
+      ],
+      [
+        33841.87,
+        21594.29
+      ],
+      [
+        33827.24,
+        21576.08
+      ],
+      [
+        33815.6,
+        21565.04
+      ],
+      [
+        33815.97,
+        21555.66
+      ],
+      [
+        33816.28,
+        21548.04
+      ],
+      [
+        33820.25,
+        21538.64
+      ],
+      [
+        33836.64,
+        21504.01
+      ],
+      [
+        33850.03,
+        21502.99
+      ],
+      [
+        33855.67,
+        21487.84
+      ],
+      [
+        33870.49,
+        21459.37
+      ],
+      [
+        33891.54,
+        21418.87
+      ],
+      [
+        33905.7,
+        21391.32
+      ],
+      [
+        33926.23,
+        21366.53
+      ],
+      [
+        33942.84,
+        21355.53
+      ],
+      [
+        34075.58,
+        21386.94
+      ],
+      [
+        34412.33,
+        21464.53
+      ],
+      [
+        34470.63,
+        21481.8
+      ],
+      [
+        34487.43,
+        21487.67
+      ],
+      [
+        34495.34,
+        21495.14
+      ],
+      [
+        34496.22,
+        21503.12
+      ],
+      [
+        34489.75,
+        21530.84
+      ],
+      [
+        34484.12,
+        21543.61
+      ],
+      [
+        34479.41,
+        21551.8
+      ],
+      [
+        34467.78,
+        21568.73
+      ],
+      [
+        34444.68,
+        21598.19
+      ],
+      [
+        34431.81,
+        21611.13
+      ],
+      [
+        34420.68,
+        21622.44
+      ],
+      [
+        34394.42,
+        21634.88
+      ],
+      [
+        34372.4,
+        21643.91
+      ],
+      [
+        34161.78,
+        21691.69
+      ],
+      [
+        34111.9,
+        21697.24
+      ],
+      [
+        34081.46,
+        21704.15
+      ],
+      [
+        34068.26,
+        21690.16
+      ],
+      [
+        34061.6,
+        21682.26
+      ],
+      [
+        34048.72,
+        21667.33
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/312551684",
+    "point": [
+      23.0203124,
+      72.5561675
+    ]
+  },
+  "prarthana-samaj-mj-library": {
+    "kind": "building",
+    "label": "Maneklal Jethalal Library",
+    "footprint": 4291899544,
+    "link": "https://www.openstreetmap.org/way/318023390",
+    "point": [
+      23.023284,
+      72.570732
+    ]
+  },
+  "walled-city": {
+    "kind": "area",
+    "link": "https://whc.unesco.org/en/list/1551/",
+    "point": [
+      23.026,
+      72.5855
+    ]
+  },
+  "cg-road": {
+    "kind": "street",
+    "label": "Chimanlal Girdharlal Road",
+    "line": [
+      [
+        32721.14,
+        20411.37
+      ],
+      [
+        32772.02,
+        20504.32
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/167452029",
+    "point": [
+      23.028429,
+      72.557962
+    ]
+  },
+  "ashram-road": {
+    "kind": "street",
+    "label": "Ashram Road",
+    "line": [
+      [
+        33854.28,
+        18624.24
+      ],
+      [
+        34197.29,
+        18697.07
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/244329796",
+    "point": [
+      23.0342456,
+      72.5694711
+    ]
+  },
+  "navrangpura": {
+    "kind": "area",
+    "label": "Navrangpura",
+    "link": "https://www.openstreetmap.org/node/1868642126",
+    "point": [
+      23.0359998,
+      72.5643429
+    ]
+  },
+  "maninagar": {
+    "kind": "area",
+    "label": "Maninagar",
+    "link": "https://www.openstreetmap.org/node/3278532328",
+    "point": [
+      22.9977135,
+      72.6067174
+    ]
+  },
+  "paldi": {
+    "kind": "area",
+    "label": "Paldi",
+    "link": "https://www.openstreetmap.org/node/1559491365",
+    "point": [
+      23.0145531,
+      72.5635432
+    ]
+  },
+  "vastrapur": {
+    "kind": "area",
+    "label": "Vastrapur",
+    "link": "https://www.openstreetmap.org/node/3415668799",
+    "point": [
+      23.0400861,
+      72.5290418
+    ]
+  },
+  "satellite": {
+    "kind": "area",
+    "label": "Jodhpur",
+    "link": "https://www.openstreetmap.org/node/3415707455",
+    "point": [
+      23.0169268,
+      72.5204317
+    ]
+  },
+  "shahibaug": {
+    "kind": "area",
+    "label": "Shahibaug",
+    "link": "https://www.openstreetmap.org/node/3335579004",
+    "point": [
+      23.0556364,
+      72.5965538
+    ]
+  },
+  "sindhu-bhavan-road": {
+    "kind": "street",
+    "label": "Sindhubhavan Road",
+    "line": [
+      [
+        18826.17,
+        24063.52
+      ],
+      [
+        18958.11,
+        24255.57
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/1255981743",
+    "point": [
+      23.0422669,
+      72.5059128
+    ]
+  },
+  "naranpura": {
+    "kind": "area",
+    "label": "Naranpura",
+    "link": "https://www.openstreetmap.org/node/4486388479",
+    "point": [
+      23.0567133,
+      72.5508575
+    ]
+  },
+  "drive-in-road": {
+    "kind": "street",
+    "label": "Drive-in Road",
+    "line": [
+      [
+        22013.97,
+        21428.44
+      ],
+      [
+        21929.46,
+        21451.05
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/167054014",
+    "point": [
+      23.0477195,
+      72.5265735
+    ]
+  },
+  "law-garden": {
+    "kind": "park",
+    "label": "Law Garden",
+    "outline": [
+      [
+        33835.55,
+        20636.05
+      ],
+      [
+        33849.92,
+        20641.85
+      ],
+      [
+        33872.02,
+        20642.72
+      ],
+      [
+        33905.51,
+        20636.0
+      ],
+      [
+        33908.73,
+        20633.68
+      ],
+      [
+        33937.02,
+        20549.77
+      ],
+      [
+        33982.65,
+        20420.05
+      ],
+      [
+        34024.49,
+        20345.58
+      ],
+      [
+        34065.13,
+        20296.51
+      ],
+      [
+        34089.04,
+        20270.49
+      ],
+      [
+        34068.29,
+        20255.59
+      ],
+      [
+        34039.18,
+        20245.23
+      ],
+      [
+        33923.79,
+        20235.14
+      ],
+      [
+        33809.41,
+        20226.75
+      ],
+      [
+        33663.35,
+        20217.3
+      ],
+      [
+        33523.7,
+        20210.58
+      ],
+      [
+        33444.13,
+        20211.39
+      ],
+      [
+        33428.6,
+        20215.13
+      ],
+      [
+        33417.95,
+        20221.37
+      ],
+      [
+        33410.58,
+        20227.01
+      ],
+      [
+        33411.92,
+        20235.58
+      ],
+      [
+        33427.41,
+        20259.21
+      ],
+      [
+        33476.94,
+        20340.26
+      ],
+      [
+        33516.79,
+        20387.71
+      ],
+      [
+        33589.59,
+        20461.66
+      ],
+      [
+        33670.45,
+        20527.0
+      ],
+      [
+        33740.82,
+        20578.44
+      ],
+      [
+        33835.55,
+        20636.05
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/172153337",
+    "point": [
+      23.0264486,
+      72.5608015
+    ]
+  },
+  "relief-road": {
+    "kind": "street",
+    "label": "Relief Road",
+    "line": [
+      [
+        38271.96,
+        18197.74
+      ],
+      [
+        38131.74,
+        18271.28
+      ]
+    ],
+    "link": "https://www.openstreetmap.org/way/172932072",
+    "point": [
+      23.0264412,
+      72.5821742
+    ]
+  },
+  "ranip-sabarmati": {
+    "kind": "area",
+    "label": "Sabarmati",
+    "link": "https://www.openstreetmap.org/node/4486450276",
+    "point": [
+      23.0839931,
+      72.5876185
+    ]
+  },
+  "usmanpura": {
+    "kind": "area",
+    "label": "Usmanpura",
+    "link": "https://www.openstreetmap.org/node/4486254296",
+    "point": [
+      23.0494863,
+      72.5672615
+    ]
+  },
+  "jamalpur": {
+    "kind": "area",
+    "label": "Jamalpur",
+    "link": "https://www.openstreetmap.org/node/3333409840",
+    "point": [
+      23.0139241,
+      72.5820624
+    ]
+  },
+  "bapunagar": {
+    "kind": "area",
+    "label": "Bapunagar Police Station",
+    "link": "https://www.openstreetmap.org/way/318517265",
+    "point": [
+      23.0327,
+      72.6314
+    ]
+  }
+}

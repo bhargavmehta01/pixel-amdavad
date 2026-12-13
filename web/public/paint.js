@@ -5,7 +5,7 @@ async function cell(x,y) {
   const key = x+"_"+y;
   if (!cells.has(key)) {
     if (cells.size >= 24) cells.delete(cells.keys().next().value);
-    cells.set(key, fetch('/atlas/'+key+'.bin?v=12').then(r => {
+    cells.set(key, fetch('/atlas/'+key+'.bin?v=14').then(r => {
       if (!r.ok) throw Error(r.status);
       return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
     }).catch(e=>{cells.delete(key);throw e;}));
@@ -33,7 +33,7 @@ const land = {
  hospital:'#e2dfcf',residential:'#f2d8b2',commercial:'#f3d6b1',religious:'#f3d2a5',construction:'#e4c297'
 };
 
-async function renderTile(level,col,row,exporting=false,plan=false) {
+async function renderTile(level,col,row,exporting=false,plan=false,portrait=0) {
   const s=2**(level-16), span=512/s, X=col*span, Y=row*span;
   const data=await cell(Math.floor(X/1024),Math.floor(Y/1024));
   const {objects=[], roads=[], icons=[]}=data;
@@ -136,7 +136,7 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
 
   // Draw architectural details in the coordinate system of the mapped roof.
   // Each landmark is painted in depth order with the surrounding buildings.
-  function mandir(cx,cy) {
+  function mandir(cx,cy,jamalpur=false) {
     const saffron='#c9562f', cream='#fff6db', teal='#278b89';
     function spire(x,y,h,r) {
       g.save();g.translate(x,y);
@@ -163,6 +163,10 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
       g.restore();
     }
     g.save();g.translate(cx,cy);
+    if(jamalpur){
+      for(const j of [-1,0,1])spire(j*24,j*12,j?38:58,j?10:14);
+      g.restore();return;
+    }
     // Painted timber gallery on the southeast wing, facing the courtyard.
     g.save();g.transform(1,-.48,0,1,2,28);
     rect('#873f31',0,-23,96,26);
@@ -272,17 +276,272 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
     g.restore();shape(p,[]);g.strokeStyle='#c48d63';g.lineWidth=1.8;g.stroke();
   }
 
+  // Open pointed arches. The clipping path leaves the street visible through
+  // each opening even when a tile boundary crosses the middle of a gate.
+  function arch(x,y,r,h){
+    g.moveTo(x-r,y);
+    g.lineTo(x-r,y-h+r*1.3);
+    g.quadraticCurveTo(x-r,y-h+r*.52,x,y-h);
+    g.quadraticCurveTo(x+r,y-h+r*.52,x+r,y-h+r*1.3);
+    g.lineTo(x+r,y);
+  }
+  function gateway(w,h,depth,openings){
+    const a=w/2, d=depth;
+    poly('#995939',[a,0,a+d,-d,a+d,-h-d,a,-h],'#734533',.4);
+    poly('#ffe2a5',[-a,-h,a,-h,a+d,-h-d,-a+d,-h-d],'#875237',.45);
+    g.beginPath();g.rect(-a,-h,w,h);
+    for(const [x,r,m] of openings)arch(x,0,r,m);
+    g.fillStyle=wash(0,-h,0,h,'#dfac71','#bc784a');g.fill('evenodd');
+    for(const [x,r,m] of openings){
+      g.save();g.beginPath();arch(x,0,r,m);g.clip();
+      g.beginPath();g.rect(x-r,-m,2*r,m);
+      arch(x+d*.52,-d*.52,r,m);g.fillStyle='#744537';g.fill('evenodd');
+      g.restore();
+      for(const [offset,c,k] of [[1.2,'#925333',.75],[.85,'#f8cc8c',.55],[0,'#895437',.48]]){
+        g.beginPath();arch(x,0,r+offset,m+offset);
+        g.strokeStyle=c;g.lineWidth=k;g.stroke();
+      }
+    }
+    rect('#824128',-a,-h,w,1.8);
+    rect('#ffda94',-a-1,-h-.3,w+2,1.1);
+    for(let x=-a+1;x<a;x+=2.4){
+      rect('#a8613b',x-.75,-h-1.6,1.55,1.4);
+      oval('#e4ad6e',x,-h-1.55,.88,.95);
+      rect('#f5c888',x-.8,-h-1.6,.7,1.4);
+    }
+  }
+  // Sidi Bashir. Three bracketed galleries on each tapering shaft, the
+  // surviving arch between them. The footprint, not the POI node, sets origin.
+  function shakingMinarets(p){
+    const x=(p[0]+p[4])/2,y=(p[1]+p[5])/2;
+    const slope=(p[1]-p[3])/(p[0]-p[2]);
+    poly('#a06b48',p);
+    poly('#e4bc87',p.map((q,i)=>i%2?q-1:q),'#996444',.45);
+    g.save();g.translate(x,y-1);
+    function shaft(u){
+      g.save();g.translate(u,u*slope);
+      // A cornice is an elliptical stone course, with the shadow underneath.
+      function course(y,r,h,tint='#edb979'){
+        oval('#784734',0,y+h,r,r*.46);
+        rect(wash(-r,0,r*2,0,'#9c5d3c',tint),-r,y,r*2,h);
+        oval(tint,0,y,r,r*.46);
+      }
+      course(-1,6.25,1);
+      for(const [base,top,r,R] of [[0,-21,5.6,4.55],[-21,-35,4.4,3.75],[-35,-47,3.65,3.05],[-47,-56,3,2.55]]){
+        const n=base?14:8;
+        for(let i=0;i<n;i++){
+          const a=i*Math.PI/n,b=(i+1)*Math.PI/n;
+          const co=Math.cos(a),si=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b);
+          const c=['#ffe1a0','#efb571','#d78a50','#b16941','#935239'][Math.floor(i/n*5)];
+          poly(c,[r*co,base+r*si*.46,r*cb,base+r*sb*.46,R*cb,top+R*sb*.46,R*co,top+R*si*.46],'#81412f99',.16);
+          if(!base&&i>0&&i<n-1){
+            const h=top+7+si*1.6;
+            const t=(co+cb)*2.55;
+            line('#754333',.56,t,h,t*1.04,h+7);
+            line('#ffda94',.3,t+.34,h,t*1.04+.34,h+7);
+          }
+        }
+        // Horizontal friezes follow the near half of the shaft only.
+        for(const t of (base?[.38,.48]:[.12,.18,.57,.65])){
+          const r0=r+t*(R-r)+.14, v=base+t*(top-base);
+          g.beginPath();g.ellipse(0,v,r0,r0*.46,0,0,Math.PI);
+          g.strokeStyle='#87422c';g.lineWidth=.87;g.stroke();
+          g.strokeStyle='#ffce87';g.lineWidth=.46;g.stroke();
+          if(!base){
+            for(let j=0;j<12;j++){
+              const a=(j+.5)*Math.PI/12;
+              oval('#ffce87',r0*Math.cos(a),v-.52+r0*.46*Math.sin(a),.3,.32);
+            }
+          }
+        }
+        if(top===-56){course(top+.45,R+.36,.76);oval('#8b5136',0,top+.42,R-.32,R*.36);continue;}
+        const outer=R+2;
+        course(top+4,R+.45,.7);
+        for(let i=0;i<=12;i++){
+          const a=i*Math.PI/12,c=Math.cos(a),s=Math.sin(a);
+          line('#864934',.86,c*R,top+4+s*R*.46,c*outer,top+1+s*outer*.46);
+          line('#ffcb86',.39,c*R+.2,top+3.8+s*R*.46,c*outer+.2,top+1+s*outer*.46);
+        }
+        course(top+.6,outer,.75);course(top,outer+.25,.47);
+        for(let j=0;j<=20;j++){
+          const a=Math.PI*j/20;
+          const x=Math.cos(a)*outer,y=top+Math.sin(a)*outer*.46;
+          line('#8a4d34',.76,x,y,x,y-2);
+          line('#ffd58c',.43,x+.18,y,x+.18,y-2);
+        }
+        // Only stroke the near rail. The next shaft obscures the far edge.
+        g.beginPath();g.ellipse(0,top-2,outer,.46*outer,0,0,Math.PI);
+        g.strokeStyle='#7a4833';g.lineWidth=.85;g.stroke();
+        g.strokeStyle='#ffcf88';g.lineWidth=.48;g.stroke();
+      }
+      g.restore();
+    }
+    g.save();g.transform(1,slope,0,1,-2,1);
+    gateway(24,17.2,5,[[0,6.2,13]]);
+    g.restore();
+    shaft(-12);shaft(12);
+    g.restore();
+  }
+  function fridayMosque(p){
+    // The short side on the west is the prayer hall. Fit its three bays
+    // and the stone courtyard to the corners of the mapped enclosure.
+    const [bx,by,ax,ay]=p, dx=(bx-ax)/5,dy=(by-ay)/5;
+    const ex=(p[18]-ax)/10,ey=(p[19]-ay)/10;
+    const pt=(a,b,h=0)=>[ax+dx*a+ex*b,ay+dy*a+ey*b-h];
+    function slab(c,u,v,w,d,h=0,edge){
+      poly(c,[...pt(u,v,h),...pt(u+w,v,h),...pt(u+w,v+d,h),...pt(u,v+d,h)],edge);
+    }
+    poly('#c39057',p);
+    slab('#ffe9be',0,0,5,10);
+    for(let i=.25;i<5;i+=.25)line('#ba885042',.48,...pt(i,3),...pt(i,10));
+    for(let i=3;i<10;i+=.25)line('#ba885042',.48,...pt(0,i),...pt(5,i));
+    function arcade(u,v,w,d,n,h){
+      const [x,y]=pt(u,v),[a,b]=pt(u+w,v+d);
+      const k=(a-x)/n;
+      g.save();g.transform(1,(b-y)/(a-x),0,1,x,y);
+      rect('#b17949',0,-h,a-x,h);
+      for(let i=0;i<n;i++){
+        const t=(i+.5)*k;
+        g.beginPath();arch(t,0,k*.35,h*.84);g.fillStyle='#674438';g.fill();
+        g.strokeStyle='#f8d493';g.lineWidth=1.1;g.stroke();
+      }
+      rect('#f6cc8c',0,-h-1,a-x,2.2);g.restore();
+    }
+    arcade(.32,3,0,7,17,13);slab('#e9bd7c',0,3,.32,7,13);
+    arcade(.32,9.64,4.68,0,12,13);slab('#ebc18a',.32,9.64,4.68,.36,13);
+    slab('#cc9a59',1.8,5.85,1.4,1.5,0,'#aa7649');
+    slab('#fff6da',1.88,5.93,1.24,1.34);slab('#6bbcb5',1.99,6.04,1.02,1.12);
+    arcade(0,0,5,0,15,25);arcade(5,0,0,3,9,25);
+    slab('#edbe77',0,0,5,3,25,'#b3743e');
+    for(let j=2;j>=0;j--)for(let i=0;i<5;i++){
+      const r=i===2?15:i%2?10:11.7;
+      const [x,y]=pt(i+.5,j+.5,26+(i===2?5:0));
+      oval('#905434',x,y+2,r,r*.54);
+      oval(wash(x-r,y-r,r*2,r,'#ffedb9','#c37d43'),x,y-r*.23,r,r*.85);
+      line('#92552e',1.05,x,y-r,x,y-r*1.46);oval('#eba234',x,y-1.3*r,1.6);
+    }
+    arcade(5,3,0,7,17,13);slab('#ffd797',4.68,3,.32,7,13,'#a5794e');
+  }
+  function hridayKunj(p){
+    g.save();g.translate((p[0]+p[4])/2,(p[1]+p[5])/2);
+    poly('#d3a888',[-22,8,22,8,22,15,-22,15]);
+    rect('#f6edcf',-22,-4,44,14);rect('#ab7c58',-22,9,44,1.4);
+    for(let i=-2;i<=2;i++){
+      const x=i*8;
+      rect('#784737',x-1.95,1,3.9,8);rect('#382c28',x-1.55,1.45,3.1,7.55);
+      rect('#e4bf93',x-3.8,1,.8,11);rect('#734536',x-3.8,1,.38,11);
+      line('#9d6446',.56,x-3.5,4,x-.7,1);
+      line('#9d6446',.56,x-3.5,4,x-6.3,1);
+    }
+    rect('#fcf2d7',-22,11.6,44,1.4);
+    rect('#c89873',-5,12.2,10,2.2);rect('#fff1d1',-5,12,10,1);
+    rect('#6d3931',-23,1.1,46,1.7);
+    poly('#a9412c',[-23,1,-23,-17,-12,-22,12,-22,23,-17,23,1]);
+    poly('#c05431',[-23,1,-12,-14,12,-14,23,1]);
+    poly('#dd7240',[-23,-17,-12,-22,12,-22,23,-17,12,-14,-12,-14]);
+    for(let i=-19;i<=19;i++)line(i%2?'#f3975a':'#ed7942',.47,i*1.16,.7,i*.63,-14);
+    for(const side of [-1,1]){
+      for(let j=1;j<14;j++)line('#ec884e',.4,side*22.8,1-j*1.26,side*12,-14-j*.55);
+      line('#f69a61',1,side*22.6,1,side*12,-14,side*12,-22);
+    }
+    line('#f9a261',1.15,-12,-14,12,-14);line('#f9a261',.9,-23,1,23,1);
+    g.restore();
+  }
+  function gufa(p){
+    // White china mosaic, the sinuous black line and protruding roof lights.
+    g.save();poly('#aba97d',p);g.clip();g.translate(29313.3,20398.5);
+    for(const [a,b,r] of [[-4,-18,13],[8,-12,12],[-11,-6,13],[9,1,14],[-5,7,13],[-20,12,8]]){
+      oval('#877965',a,b+1,r,r*.69);
+      oval(wash(a-r,b-r,r,r*1.75,'#fffffa','#bcbdaf'),a,b-1,r,r*.82);
+      for(let j=-8;j<=8;j++)for(let i=-10;i<10;i++){
+        if(i*i+j*j*1.6<88)rect('#fef8e587',a+i*r/10+(j%2)*.4,b+j*r/10-1,r*.08,r*.06);
+      }
+    }
+    g.beginPath();g.moveTo(-21,-17);g.bezierCurveTo(3,-9,14,-22,9,-9);
+    g.bezierCurveTo(5,0,-18,-8,-10,2);g.bezierCurveTo(-4,8,14,0,19,10);
+    g.strokeStyle='#28312f';g.lineWidth=2.25;g.stroke();
+    for(const [x,y] of [[-2,-18],[14,-6],[-14,-2],[0,10]]){
+      oval('#99897577',x+2,y,4,1.8);
+      poly('#fffde8',[x-3,y,x-2.1,y-6,x+2.3,y-6,x+3,y]);
+      oval('#d6d8cf',x,y-6,2.7,1.7);oval('#526c74',x,y-6,2,1.2);
+    }
+    g.restore();
+  }
+  function synagogue(p){
+    g.save();g.translate(p[0],p[1]);
+    const h=24;
+    const a=p[2]-p[0],b=p[3]-p[1],u=p[6]-p[0],v=p[7]-p[1];
+    const peak=[a/2,b/2-h-7];
+    poly('#bd8364',[...peak,a/2+u,b/2-h-7+v,u,v-h,0,-h],'#914d3c');
+    line('#ffdda3',1.3,...peak,a/2+u,b/2-h-7+v);
+    g.transform(1,b/a,0,1,0,0);
+    poly('#f4e0bb',[a,-h,a/2,-h-7,0,-h],'#90614c');
+    line('#fff6dc',1.2,a-.7,-h,a/2,-h-7.5,.7,-h);
+    rect('#fff2ce',a,-h,-a,1.4);
+    g.translate(a/2,-h-2.65);
+    for(const f of [-1,1])line('#325b78',.45,0,f*2,-1.77,-f,1.77,-f,0,f*2);
+    g.restore();
+  }
+  function carvedScreen(x,y,r){
+    g.save();g.translate(x,y);g.scale(r,r);
+    g.beginPath();g.arc(0,0,.96,Math.PI,2*Math.PI);g.clip();
+    function branch(x,y,a,d,n){
+      const u=x+Math.sin(a)*d,v=y-Math.cos(a)*d;
+      line('#ffdda1',n*.019+.015,x,y,u,v);
+      if(n>0)for(const side of [-1,1])branch(u,v,a+.62*side,d*.68,n-1);
+    }
+    branch(0,0,0,.32,5);
+    for(const i of [-1,1])branch(i*.1,0,i*1.29,.32,4);
+    g.restore();
+  }
+  function timberGallery(w,h,floors){
+    const k=w/Math.ceil(w/6.2),l=h/floors;
+    for(let j=0;j<floors;j++){
+      const t=-(j+1)*l;
+      rect('#64352a',-w,t,w,l);
+      for(let a=-w;a<-.1;a+=k){
+        rect(j?'#245958':'#573029',a+.55,t+1,k-.85,l-1);
+        rect('#b95730',a,t,.95,l);
+        line('#ffd791',.27,a+.65,t+1,a+.65,t+l-1);
+        for(let z=1;z<5;z++)line('#f2aa607c',.22,a+k*z/5,t+2,a+k*z/5,t+l-1);
+        poly('#d08741',[a,t,a+k,t,a+k,t+3,a+k*.55,t+1.1,a+.75,t+3.2]);
+        if(j){
+          rect('#cf8142',a,t+l-3,k,2.8);
+          for(let z=1;z<5;z++)oval('#7f3828',a+k*z/5,t+l-1.7,.35,.88);
+          rect('#ffcb86',a,t+l-3,k,.47);
+        }
+      }
+      rect('#472d2a',-w,t,w,.95);rect('#f7bd77',-w,t,w,.42);
+    }
+  }
+
   function house([,kind,seed,H,area,flags,p,holes=[]]){
     if(seed===2787014643)return stepwell(p);
+    if(seed===878541260)return shakingMinarets(p);
+    if(seed===3859228289)return fridayMosque(p);
+    if(seed===3183589299)return hridayKunj(p);
+    if(seed===3903762000)return gufa(p);
+    const wood=seed===1408148130 || seed===3206762625, schul=seed===1644238063;
+    const library=seed===4291899544, roza=seed===2153180380, temple=seed===2326625660;
+    const terminal=seed===4126749608 || seed===2953601221;
+    const museum=seed===3485778413, campus=seed===1160293512 || seed===1457756899;
+    if(schul)H=24;
+    if(seed===3206762625)H=29;
+    if(seed===901603698)H=20;
     const jain=seed===4143270621, palace=seed===3365465342, station=seed===1807800676;
     const fort=seed===4022505316, mosque=seed===901603698, crypt=seed===458701046;
-    const modern=seed===3784392426 || seed===2861909966;
-    const old=flags&8, tall=flags&4, heritage=flags&1 || jain || palace || crypt || seed===2964731293;
+    const modern=museum || campus || terminal || seed===3784392426 || seed===2861909966;
+    const old=flags&8, tall=flags&4, heritage=schul || temple || roza || library || flags&1 || jain || palace || crypt || seed===3729848453 || seed===2964731293;
     const hall=seed===3063038838, factory=flags&32, sac=seed===2814565240;
     // Mapped floor counts take priority over a guessed floor-to-floor height.
     const storeys=flags>>>8;
     const glass=sac || (tall && !hall && (flags&16));
     const [sun,shade,top]=station?['#f0be88','#b07050','#c0d8df']:
+      schul?['#fff0cb','#c39f86','#eed5a1']:
+      terminal?['#6a9aa5','#316477','#e6edf1']:
+      museum?['#deb787','#a3816f','#e7c297']:
+      wood?['#85412d','#613529','#cb5d39']:
+      temple?['#fff3df','#caa18a','#f8e8cc']:
       modern?['#b45d3b','#753f34','#f1d7aa']:
       jain?['#fff6de','#d0b18e','#fff8e6']:
       palace?['#ffedca','#bf9981','#eed4ad']:
@@ -302,19 +561,30 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
       rect(lit?sun:shade,-w-.15,-H,w+.3,H);
       rect('#653c382b',-w,-H,w,1.65);
       rect('#49374145',-w,-1.45,w,1.45);
-      if((heritage && seed!==1099545035 && w>4) || station || modern){
-        const n=Math.max(1,Math.round(w/(station?14:modern?12:7.6))),k=w/n;
-        const levels=station?2:modern?3:Math.max(1,Math.round(H/17)),dh=H/levels;
+      if(wood){
+        timberGallery(w,H,3);
+      }else if((heritage && seed!==1099545035 && w>4) || station || modern){
+        const n=Math.max(1,Math.round(w/(station?14:modern?12:mosque?12:7.6))),k=w/n;
+        const levels=mosque?1:station?2:modern?3:Math.max(1,Math.round(H/17)),dh=H/levels;
         for(let f=0;f<levels;f++){
           const y=-f*dh;
           for(let j=0;j<n;j++){
             const u=-w+(j+.5)*k,r=k*(station?.37:modern?.42:.315);
             const tint=station||modern?'#2d4c5c':lit?'#764d39':'#513b37';
             rect(tint,u-r,y-dh*.59,r*2,dh*.53);
-            if(!modern&&!station){
+            if(seed===3784392426){
+              // Mill Owners' deep, angled concrete brise-soleil.
+              rect('#674a3b',u-k*.48,y-dh*.86,k*.98,dh*.86);
+              rect('#b06542',u-k*.4,y-dh*.78,k*.66,dh*.71);
+              poly(lit?'#ffedc8':'#bcb19d',[u-k*.46,y-dh*.91,u-k*.15,y-dh*.77,u-k*.15,y-.6,u-k*.46,y-2]);
+              rect('#f1e2c9',u-k*.46,y-dh*.9,1.2,dh*.9);
+            }else if(!modern&&!station){
               oval(tint,u,y-dh*.59,r,Math.min(dh*.26,r*1.12));
               rect('#ffe2b3',u-k*.5,y-dh*.7,k*.085,dh*.64);
-              if(mosque||crypt){
+              if(mosque){
+                carvedScreen(u,y-dh*.59,r);
+                for(let i=-3;i<=3;i++)line('#e9bc79',.31,u+i*r/4,y-dh*.59,u+i*r/4,y-dh*.07);
+              }else if(crypt){
                 for(let i=-3;i<=3;i++)line('#efc389',.48,u+i*r/4,y-dh*.62,u-i*r/4,y-dh*.07);
               }
             }else{
@@ -437,11 +707,45 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
       g.restore();
       return mandir(cx,cy);
     }
+    if(schul)return synagogue(p);
+    if(wood){
+      g.save();shape(roof,wells);g.clip('evenodd');
+      for(let i=-86;i<86;i+=1.7)line('#f69349',.65,cx+i-15,cy+30,cx+i+15,cy-30);
+      g.restore();return;
+    }
+    if(terminal){
+      g.save();shape(roof,wells);g.clip('evenodd');
+      for(let i=-390;i<390;i+=18){
+        rect(wash(cx+i,cy,18,0,'#f6f6ee','#8ca8b8'),cx+i,cy-550,18,1100);
+        line('#7795a6',.85,cx+i,cy-550,cx+i,cy+550);
+      }
+      g.restore();return;
+    }
+    if(library){
+      for(const i of [-1,0,1])pavilion(36506+i*36,19705+i*13,i?6:11);
+      return;
+    }
+    if(roza){
+      const x=46810,y=21114-H;
+      for(const j of [-1,1])pavilion(x+29*j,y,5,'#fff6db');
+      oval('#9f6949',x,y,17,9);
+      oval(wash(x-12,y,26,-9,'#b69474','#fff3df'),x,y-6,16,15);
+      line('#907245',1.3,x,y-21,x,y-29);oval('#e9ac33',x,y-24,1.8);
+      return;
+    }
+    if(temple){
+      g.save();g.translate(41248,20029-H);g.scale(.68,.68);mandir(0,0,true);g.restore();
+      return;
+    }
     if(sac)return spaceCentre(cx,cy);
     if(jain)return jainShrine(cx,cy);
     if(crypt)return royalTomb(cx,cy);
     if(mosque){
-      for(const i of [-1,0,1])pavilion(cx+15*i,cy+i*2,i?5:7);
+      for(const j of [-1,0,1])for(const i of [-1,0,1]){
+        const x=cx+i*12+j*8,y=cy+i*5-j*4;
+        oval('#925e42',x,y,6.4,3.2);
+        oval(wash(x-5,y,11,-2,'#c68a58','#ffe4af'),x,y-2,6,5);
+      }
       return;
     }
     if(palace){
@@ -452,6 +756,11 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
       // Follow the southwest parapet between the two mapped corners.
       const x=(p[16]+p[18])/2,y=(p[17]+p[19])/2;
       landmark(['bhadra-fort',x,y]);return;
+    }
+    if(seed===3784392426){
+      poly('#92755c',[cx-18,cy,cx,cy-9,cx+18,cy,cx,cy+9]);
+      poly('#acc582',[cx-15,cy,cx,cy-7,cx+15,cy,cx,cy+7]);
+      return;
     }
     if(modern)return;
     if(station){
@@ -531,8 +840,10 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
     oval(tip,x-r*.31,y-r*.46,r*.21);
   }
 
-  const visible=objects.filter(([y,k,,x,,,p])=>{
+  const visible=objects.filter(([y,k,seed,x,,,p])=>{
     if(k!=='b')return x>X-50&&x<X+span+50&&y>Y-45&&y<Y+span+55;
+    // Include spires and flags above the roof in the render bounds.
+    if(seed===2326625660||seed===1099545035)x+=90;
     let left=true,right=true,up=true,down=true;
     for(let i=0;i<p.length;i+=2){
       if(p[i]>X-x-12)left=false;
@@ -554,9 +865,21 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
       g.fillStyle='#65526240';g.fill();
     } else if(k==='t')oval('#3956534b',x+r*.63,y,r*1.1,r*.57);
   }
+  // Card portraits use a cutaway. Draw obstructing foreground buildings
+  // as low outlines in the illustration only. Preserve normal depth on map.
+  const focus=portrait && objects.find(o=>o[1]==='b' && o[2]===portrait);
+  const obscures = focus && ((item)=>{
+    if(item[0]<=focus[0] || item[1]!=='b')return false;
+    const p=focus[6], q=item[6], k=focus[3];
+    const xs=p.filter((_,i)=>!(i%2)), ys=p.filter((_,i)=>i%2);
+    const a=q.filter((_,i)=>!(i%2)), b=q.filter((_,i)=>i%2);
+    return Math.max(...a)>Math.min(...xs) && Math.min(...a)<Math.max(...xs)
+      && Math.min(...b)-item[3]<Math.max(...ys) && Math.max(...b)>Math.min(...ys)-k;
+  });
+  if(focus)for(const o of visible)if(obscures(o))poly('#e9cdab',o[6],'#cfac8d',.6);
   for(const item of visible){
     const [y,k,seed,x,angle,type]=item;
-    if(k==='b'){house(item);continue;}
+    if(k==='b'){if(!focus||!obscures(item))house(item);continue;}
     if(k==='t'){tree(item);continue;}
     if(k==='l'){
       line('#606468',.84,x,y,x,y-15,x+angle*3.5,y-16);
@@ -644,15 +967,6 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
       g.translate(-x,-y);line('#957558',5,...extra);g.setLineDash([2,4]);line('#e4c8a3',6,...extra);g.setLineDash([]);
       g.translate(x,y);oval('#f8dfa6',0,0,90,46);oval('#77b458',0,0,83,41);
       oval('#f4e0ab',0,0,44,21);arches(-18,3,5,8,11);dome(0,-16,18);
-    } else if(slug==='jama-masjid'){
-      // Courtyard aligned to the two axes of the isometric ground plane.
-      g.scale(1.42,.71);
-      poly('#dfb979',[-119,0,-12,-108,120,0,12,108],ink);
-      poly('#ffe6b6',[-96,0,-12,-85,96,0,12,85]);
-      poly('#62a49f',[-17,0,0,-16,20,0,2,16],white,3);
-      g.transform(1,1,0,1,-119,0);
-      rect('#dda258',0,-44,119,44);arches(4,0,9,13,23);
-      for(let j=0;j<5;j++)dome(12+j*23,-42,j===2?19:12);
     } else if(slug==='manek-chowk'){
       // Food stalls, parasols and customers south of the bazaar.
       for(let i=0;i<11;i++){
@@ -672,33 +986,33 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
           oval('#71442e',u,v-6.8,1.4);
         }
       }
-    } else if(slug==='sidi-bashir-minars'){
-      for(let a of [-15,15]){
-        rect('#d18c49',a-5,-62,10,62);
-        for(let i=1;i<5;i++)oval('#ffe29c',a,-i*13,8,3);
-        dome(a,-63,6);
+    } else if(slug==='teen-darwaja'){
+      g.transform(1,.44,0,1,-5,3);
+      gateway(54,36,10,[[-17,5.55,20],[0,8.1,26],[17,5.55,20]]);
+      for(const x of [-17,0,17]){
+        rect('#85472f',x-4.5,-33,9,4.25);
+        for(let t=-4;t<=4;t+=1.35)rect('#ffc37c',x+t,-33,.57,4.25);
+        rect('#feca7a',x-5,-29,10,1.28);
       }
-    } else {
-      const fort=slug==='bhadra-fort', gate=slug==='teen-darwaja',w=fort?108:gate?64:48;
-      g.transform(1,fort?.477:.38,0,1,0,0);
+    } else if(slug==='bhadra-fort'){
+      const w=108;
+      g.transform(1,.477,0,1,0,0);
       poly('#f4c981',[-w/2,-39, -w/2+24,-59,w/2+24,-59,w/2,-39], '#b47237');
       poly('#a36439',[w/2,-39,w/2+24,-59,w/2+24,-18,w/2,3]);
       rect('#cb8b51',-w/2,-39,w,42);
       for(let i=1;i<w/5;i++)rect('#f6c477',-w/2+i*5-2,-45,3,6);
       rect('#fdd08c',-w/2,-41,w,5);
-      arches(-w/2+4,2,gate?3:5,(w-2)/(gate?3:5),gate?21:15);
-      if(fort){
-        for(let a of [-w/2,w/2]){
+      arches(-w/2+4,2,5,(w-2)/5,15);
+      for(let a of [-w/2,w/2]){
           rect(wash(a-14,0,28,0,'#ffcc82','#a96539'),a-14,-47,28,49);
           oval('#ffe19e',a,-47,15,7);oval('#a55c38',a,-47,11,4);
           for(let i=-2;i<=2;i++)rect('#efba72',a+i*6-2,-54,4,7);
         }
-      }else if(!gate){for(let i=-1;i<=1;i++)dome(i*16,-43,i?8:12);}
+
     }
     g.restore();
   }
-  // These two landmarks are now integrated with their surveyed roofs.
-  for(const icon of icons)if(icon[0]!=='bhadra-fort'&&icon[0]!=='sidi-saiyyed-mosque')landmark(icon);
+  for(const icon of icons)landmark(icon);
   // OSM node 5112859247 supplies a cemetery point, without individual
   // outlines. Its domed pavilion is an area symbol centred on that node.
   if(X+span>45886 && X<46014 && Y+span>18938 && Y<19070){

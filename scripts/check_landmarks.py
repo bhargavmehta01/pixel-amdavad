@@ -21,6 +21,11 @@ for trail in json.loads((public / "trails_data.json").read_text())["trails"]:
 
 # These drawings must be bound to a real footprint at the card's coordinates.
 for slug, seed in {
+    "sidi-bashir-minars": 878541260,
+    "harkunvar-haveli": 1408148130,
+    "sabarmati-ashram": 3183589299,
+    "cept-university": 3903762000,
+    "jama-masjid": 3859228289,
     "swaminarayan-kalupur": 1099545035,
     "isro-sac": 2814565240,
     "badshah-no-hajiro": 3729848453,
@@ -49,22 +54,13 @@ def compare_scales(browser, base):
     page.goto(base.rstrip("/") + "/paint.js", wait_until="domcontentloaded")
     page.add_script_tag(url="/paint.js")
     seen = []
-    for slug in [
-        "atal-bridge",
-        "vastrapur-lake",
-        "swaminarayan-kalupur",
-        "isro-sac",
-        "kalupur-railway-station",
-        "sarkhej-roza",
-        "bhadra-fort",
-        "tagore-memorial-hall",
-    ]:
+    for slug in by_slug:
         p = by_slug[slug]
         # Render at four times the overview scale, then compare the same ground window.
         score = page.evaluate(
             """async ([x,y])=>{
           const col=Math.floor(x/256),row=Math.floor(y/256);
-          const asset='/overview/15/'+(16+Math.floor(col/4))+'_'+(8+Math.floor(row/4))+'.webp?v=12';
+          const asset='/overview/15/'+(16+Math.floor(col/4))+'_'+(8+Math.floor(row/4))+'.webp?v=14';
           const img=await createImageBitmap(await (await fetch(asset)).blob());
           const tile=await renderTile(16,col,row,true);
           const ctx=new OffscreenCanvas(128,128).getContext('2d',{willReadFrequently:true});
@@ -85,7 +81,8 @@ def compare_scales(browser, base):
             [p["x"], p["y"]],
         )
         seen.append((slug, *[round(v, 4) for v in score]))
-    print("Overview vs 4× detail, mean channel error and fraction over 45", seen)
+    print(f"Compared {len(seen)} overview windows vs 4× detail, worst mean error",
+          max(seen,key=lambda row:row[1]), "worst fraction over 45",max(seen,key=lambda row:row[2]))
     for slug, mean, large in seen:
         assert mean < 12 and large < 0.05, (slug, mean, large)
     page.close()
@@ -167,6 +164,22 @@ def check(browser, base, width):
         assert slug in page.locator(".place-hero").get_attribute("src")
         assert page.locator(".pin.on .b").bounding_box()["y"] > 108, slug
         page.locator(".dock [data-act=close]").click()
+    # All cards must show their own image, marker type and external reference.
+    count = page.evaluate("""async ()=>{
+      for (const p of paApp.data.places) {
+        paApp.openPlace(p,true);
+        const img=document.querySelector('.place-hero');
+        await img.decode();
+        const links=document.querySelectorAll('.place-links a');
+        if (!img.currentSrc.includes('/'+p.slug+'.webp') || !p.pin.classList.contains('on')
+            || document.querySelector('.meta-badges [data-kind]')?.dataset.kind !== p.kind
+            || links[1]?.getAttribute('href') !== p.source
+            || links[0]?.href.indexOf('mlat='+p.lat+'&mlon='+p.lng) < 0)
+          throw new Error('Card mismatch for '+p.slug);
+      }
+      return paApp.data.places.length;
+    }""")
+    assert count == 77
     assert not errors, errors
     page.close()
     print(

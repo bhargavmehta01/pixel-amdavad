@@ -411,6 +411,8 @@ body.labels .pin .b .nm { display: inline; }
   background: rgba(255, 255, 255, 0.08);
   color: #efe5d8;
 }
+.place-links {display:flex; flex-wrap:wrap; align-items:center; gap:4px 15px; margin:7px 0 0}
+.place-links a {display:inline-flex; align-items:center; min-height:34px; font-size:12px; text-underline-offset:3px}
 .badge.open { background: rgba(61, 173, 108, 0.22); color: #8be2aa; }
 .badge.closed { background: rgba(224, 95, 95, 0.2); color: #f6a3a3; }
 .badge.era { background: rgba(229, 179, 90, 0.18); color: var(--gold); }

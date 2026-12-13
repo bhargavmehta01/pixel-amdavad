@@ -7,7 +7,7 @@ function atlasSource(layer=false) {
   let painter, serial = 0;
   const capable = window.OffscreenCanvas && window.Worker && window.DecompressionStream;
   function start() {
-    painter = new Worker('/paint.js?v=12');
+    painter = new Worker('/paint.js?v=14');
     painter.onmessage = ({data:{id,image,error}}) => {
       const job = jobs.get(id);
       if (!job) return image?.close();
@@ -36,12 +36,12 @@ function atlasSource(layer=false) {
       job.finish(c,null,null);
     };
     im.onerror = () => job.finish(null,null,'Overview unavailable');
-    im.src = (plan?'/plan/15/':'/overview/15/')+Math.floor(x/factor)+'_'+Math.floor(y/factor)+'.webp?v=12';
+    im.src = (plan?'/plan/15/':'/overview/15/')+Math.floor(x/factor)+'_'+Math.floor(y/factor)+'.webp?v=14';
   }
   return {
     width:1048576, height:524288, tileSize:512, minLevel:9, maxLevel:20,
     getTileUrl(level,x,y) {
-      return level<=15 ? (plan?'/plan/':'/overview/')+level+'/'+x+'_'+y+'.webp?v=12' : (plan?'draw:p':'draw:a')+level+','+x+','+y;
+      return level<=15 ? (plan?'/plan/':'/overview/')+level+'/'+x+'_'+y+'.webp?v=14' : (plan?'draw:p':'draw:a')+level+','+x+','+y;
     },
     downloadTileStart(job) {
       if (!job.src.startsWith('draw:')) return fallback.downloadTileStart(job);

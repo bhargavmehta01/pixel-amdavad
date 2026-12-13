@@ -80,8 +80,8 @@ def build():
     # Align custom drawings with the same places used for search, trails and pins.
     for p in PLACES:
         slug = p['slug']
-        if slug not in {'narendra-modi-stadium','bhadra-fort','atal-bridge','teen-darwaja',
-                        'jama-masjid','sidi-saiyyed-mosque','kankaria-lake','sidi-bashir-minars','manek-chowk'}:
+        if slug not in {'narendra-modi-stadium','atal-bridge','teen-darwaja',
+                        'kankaria-lake','manek-chowk'}:
             continue
         x,y = ll_to_px(meta,p['lng'],p['lat'])
         extra = coords(bridge_path) if slug=='atal-bridge' else coords(train) if slug=='kankaria-lake' else []
@@ -109,3 +109,5 @@ if __name__ == '__main__':
     build()
     from prune_atlas import prune_atlas
     prune_atlas()
+    from guide_atlas import update
+    update()

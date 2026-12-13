@@ -59,6 +59,7 @@ def run(*args):
 if __name__ == '__main__':
     for js in [*sorted((ROOT / 'web/public').glob('*.js')), ROOT / 'worker/src/index.js']:
         run('node', '--check', js)
+    run(sys.executable, '-u', 'scripts/check_place_sources.py')
     run('node', 'scripts/check_feeds.mjs')
     run('node', 'scripts/check_bus_cache.mjs')
     with TileServer(('127.0.0.1', 0), Preview) as server:

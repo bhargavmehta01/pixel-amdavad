@@ -80,6 +80,13 @@ def check(browser, width, url):
             return icFlights.where(p,0,o) && o.y>3000 && o.y<3500 &&
                 !icFlights.where({...p,fix:p.fix-230},0,{});
         }""")
+        page.locator("[data-plane]").click()
+        page.wait_for_function("!icUi.flying() && icFlights.hit?.planes?.length")
+        page.wait_for_timeout(700)
+        assert page.locator('[data-plane]').get_attribute('aria-pressed')=='true'
+        assert page.evaluate("Math.abs(icFlights.hit.planes[0].X - 865)<65")
+        page.evaluate('viewer.raiseEvent("canvas-press")')
+        assert page.locator('[data-plane]').get_attribute('aria-pressed')=='false'
     assert not page.locator("[data-air-play], [data-stage]").count()
     assert "simulation" not in page.locator(".dock").inner_text().lower()
     assert page.locator('a[href="https://www.flightaware.com/live/airport/VAAH"]').count()==1

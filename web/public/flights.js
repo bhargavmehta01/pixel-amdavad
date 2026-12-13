@@ -537,6 +537,18 @@
     raf = 0; clearTimeout(nap);
     last = now; NOW = sim.wall == null ? now : sim.wall;
     if (D) sim.t = serverNow() - (D.delay ?? 0) - D.t0;
+    if(following && selHex && !ui.flying() && !STILL){
+      const c=current();
+      if(c){
+        const w=innerWidth, h=innerHeight;
+        const x=w>760?(w+Math.min(390,dock.offsetWidth))/2:w/2;
+        const y=w>760?h/2:Math.max(130,(110+dock.getBoundingClientRect().top)/2);
+        const target=paApp.toVp(c.o.x,c.o.y-squeeze(c.o.h)*LIFT);
+        const old=v.viewport.getCenter(true), pos=v.viewport.pixelFromPoint(target,true);
+        if(Math.hypot(pos.x-x,pos.y-y)>.4)
+          v.viewport.panTo(old.plus(v.viewport.deltaPointsFromPixels(new OpenSeadragon.Point(pos.x-x,pos.y-y),true)),true);
+      }
+    }
     const b = v.viewport.getBounds(true), at = `${b.x} ${b.y} ${b.width} ${v.container.clientWidth} ${v.container.clientHeight}`, moved = at !== seenAt;
     if (moved || NOW - drawnAt >= pace) { seenAt = at; drawnAt = NOW; draw(); }
     if(raf)return;
@@ -610,6 +622,7 @@
       w && (WXQ !== 'real' ? SAY.hand : SAY.rep + fmt(w.t))].filter(Boolean).join('  ·  ');
   }
 
+  let following=false;
   let HIT = null, selHex = null, painted = 0, lastFound = 0;
   const coarse = matchMedia('(pointer: coarse)'), P3 = {};
   const TYPES = {
@@ -648,6 +661,7 @@
     if (window.icBus) window.icBus.leave();
     const SAYC = cardSay();
     selHex = T.hex; lastFound = NOW;
+    following=true;markSelection();
     const A = LIVERY[(T.cs || '').slice(0, 3)], R = T.route, c = current(), high = c && c.o.h > 6000;
     const route = R && (R[0] || R[2]) ? `<p class="fc-route"><span lang="en">${esc(R[1])}</span> <i>${esc(R[0])}</i> → <span lang="en">${esc(R[3])}</span> <i>${esc(R[2])}</i></p>` : '';
     const plane = [TYPES[T.type] || T.type, T.r].filter(Boolean).map(esc).join(' · ');
@@ -668,7 +682,17 @@
     card.querySelector('.fc-note').textContent=fmt(c.o.fix)+' IST · '+(T.source||D.source);
     const p = card.querySelector('.fc-now'); if (p) p.textContent = say.join(' · ');
   }
-  function closeCard() { selHex = null; card.hidden = true; }
+  function markSelection(){
+    for(const row of dock.querySelectorAll('[data-plane]')){
+      const yes=following && row.dataset.plane===selHex;
+      row.classList.toggle('selected',yes);
+      row.setAttribute('aria-pressed',String(yes));
+    }
+  }
+  function closeCard() { following=false;selHex=null;card.hidden=true;markSelection(); }
+  for(const event of ['canvas-press','canvas-pinch','canvas-scroll','canvas-key']){
+    v.addHandler(event,()=>{if(following)closeCard();});
+  }
   function way(T) { const R = T.route; return T.way || (R && R[0] === 'AMD' ? 'dep' : R && R[2] === 'AMD' ? 'arr' : ''); }
 
   const rl = document.createElement('canvas'), rx = rl.getContext('2d'), bl = document.createElement('canvas'), bx = bl.getContext('2d');
@@ -788,8 +812,9 @@
     if(credit)credit.hidden=!(D?.source==='adsb.fi'||list.some(t=>t.source==='adsb.fi'));
     const focus=document.activeElement?.dataset?.plane;
     board.innerHTML='<p class="transit-note"><span>'+label+'</span>'+stamp+'</p>'+next+list.map(T=>
-      '<button class="transit-row" data-plane="'+esc(T.hex)+'"><b>'+esc(T.label[0])+'</b><span>'+status(T)+'</span><small>'+fmt(T.fix)+'</small></button>').join('')+
+      '<button class="transit-row" data-plane="'+esc(T.hex)+'"><b>'+esc(T.label[0])+'</b><span>'+status(T)+(T.ground?'':' · '+feet(T.alt))+'</span><small>'+fmt(T.fix)+'</small></button>').join('')+
       (list.length+away.length?regionMarkup(list,away):'');
+    markSelection();
     if(focus)board.querySelector('[data-plane="'+focus+'"]')?.focus({preventScroll:true});
     const tracks=list.concat(away);
     radarFrames=Array.from(board.querySelectorAll('[data-air-dot]'),el=>[el,tracks[Number(el.dataset.airDot)]]);
@@ -834,7 +859,8 @@
     if(!btn.dataset.plane||!D)return;
     const T=D.ac.find(t=>t.hex===btn.dataset.plane),o={};
     if(T&&where(T,sim.t,o)){
-      ui.fly(o.x,o.y-squeeze(o.h)*LIFT,innerWidth/650);
+      if(following && selHex===T.hex){closeCard();return;}
+      ui.fly(o.x,o.y-squeeze(o.h)*LIFT,innerWidth/(o.ground?480:1080));
       choose(T);
     }
   });

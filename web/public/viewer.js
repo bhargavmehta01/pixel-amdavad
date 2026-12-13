@@ -336,8 +336,8 @@
   }
 
   function isOpenNow(p) {
-    if (["subhash-bridge","isro-sac"].includes(p.slug)) return null;
-    if (p.openH === 0 && p.closeH === 24) return true;
+    if (["subhash-bridge","isro-sac","harkunvar-haveli","sidi-bashir-minars"].includes(p.slug)) return null;
+    if (p.openH === 0 && p.closeH === 24) return null;
     const { hour, day } = istHour();
     if (Array.isArray(p.closedDays) && p.closedDays.includes(day)) return false;
     if (p.closeH > p.openH) return hour >= p.openH && hour < p.closeH;
@@ -633,9 +633,17 @@
     if (!strip.hidden) {
       $$(".pc", strip).forEach((el) => el.setAttribute("aria-current", +el.dataset.n === p.n ? "true" : "false"));
     }
-    const open = isOpenNow(p);
-    const areaView=p.cat==="areas" || p.cat==="food" || ["dhal-ni-pol","muhafiz-khan-mosque","harkunvar-haveli","dutch-armenian-tombs","rani-sipri-mosque","jagannath-mandir-jamalpur","magen-abraham-synagogue","amrit-varshini-vav","shah-alam-roza"].includes(p.slug);
-    const extent = {"dada-harir-vav":175, "dutch-armenian-tombs":224, "kalupur-railway-station":640, "swaminarayan-kalupur":310, "isro-sac":218, "badshah-no-hajiro":215, "tagore-memorial-hall":248, "atal-bridge": 640, "ellis-bridge": 820, "subhash-bridge": 910, "kankaria-lake": 1450, "narendra-modi-stadium": 670, "svpi-airport": 3000};
+    const kind = {
+      building:pick("Building illustration","ઇમારતનું ચિત્ર"), site:pick("Site vicinity","સ્થળની આસપાસ"),
+      area:pick("Neighbourhood","વિસ્તાર"), venue:pick("Venue vicinity","સ્થળની આસપાસ"),
+      street:pick("Street view","રસ્તાનું ચિત્ર"), lake:pick("Lake","તળાવ"),
+      park:pick("Park","ઉદ્યાન"), bridge:pick("Bridge","પુલ")
+    }[p.kind] || pick("Illustration","ચિત્ર");
+    const mapUrl = 'https://www.openstreetmap.org/?mlat='+p.lat+'&mlon='+p.lng+'#map=19/'+p.lat+'/'+p.lng;
+    const extent = {"sidi-bashir-minars":141,"sabarmati-ashram":165,"harkunvar-haveli":151,"cept-university":158,
+      "shah-alam-roza":172,"magen-abraham-synagogue":147,"calico-museum":184,"teen-darwaja":165,
+      "sidi-saiyyed-mosque":174,"jagannath-mandir-jamalpur":327,"mill-owners-association":218,
+      "dada-harir-vav":175, "dutch-armenian-tombs":224, "kalupur-railway-station":640, "swaminarayan-kalupur":310, "isro-sac":218, "badshah-no-hajiro":215, "tagore-memorial-hall":248, "atal-bridge": 640, "ellis-bridge": 820, "subhash-bridge": 910, "kankaria-lake": 1450, "narendra-modi-stadium": 670, "svpi-airport": 3000};
     const room = innerWidth>760 ? innerWidth-410 : innerWidth;
     const z = zOverride || LOGICAL_W * room / innerWidth / (extent[p.slug] || (p.cat==="areas" ? 1400 : 390));
     showDock(`
@@ -651,8 +659,7 @@
         </button>
         <div class="meta-badges">
           <span class="badge era">${esc(p.era)}</span>
-          ${areaView ? '<span class="badge">'+pick("Area view","વિસ્તારનું દૃશ્ય")+'</span>' : ""}
-          <span class="badge ${open ? "open" : "closed"}">${open===null ? pick("Check local access","સ્થાનિક માહિતી તપાસો") : open ? t("openNow") : t("closedNow")}</span>
+          <span class="badge" data-kind="${esc(p.kind)}">${kind}</span>
         </div>
         <p style="font-weight:600;color:#fff5e6">${esc(p.highlight)}</p>
         <p>${esc(lang === "gu" && p.blurbGu ? p.blurbGu : p.blurb)}</p>
@@ -660,6 +667,11 @@
           <button type="button" class="btn" id="save-place"></button>
           <button type="button" class="btn" id="dock-center">${t("center")}</button>
           <button type="button" class="btn" id="dock-share">${t("share")}</button>
+        </div>
+        <div class="place-links">
+          <a href="${mapUrl}" rel="noopener noreferrer" target="_blank">${pick("View pin on OSM","OSM પર જુઓ")} ↗</a>
+          ${p.source ? `<a href="${esc(p.source)}" rel="noopener noreferrer" target="_blank">${pick("Source","સ્રોત")} ↗</a>` : ""}
+          ${p.heritage ? `<a href="${esc(p.heritage)}" rel="noopener noreferrer" target="_blank">${pick("Architecture","સ્થાપત્ય")} ↗</a>` : ""}
         </div>
         <div class="nearby"><h3>${pick("Explore nearby","નજીકનાં સ્થળો")}</h3>${nearby(p)}</div>
       </div>
@@ -700,7 +712,7 @@
       <div class="dock-body">
         <p><b>Aapdu Amdavad</b> is an interactive isometric illustrated map of Greater Ahmedabad, Gujarat. Explore the old city, follow the Sabarmati or head out to Bopal, Vastral and GIFT City.</p>
         <h3>How it works</h3>
-        <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 844,215 building footprints from OpenStreetMap and Overture. Heights use mapped data or estimates. Colours, façades and rooftop details are illustrations. Area pins and food stops show the surrounding neighbourhood. Cars, rickshaws, boats and the Metro are simulated. City buses use recent GPS reports matched to roads. The Flights panel shows reported positions when receivers have coverage. Open the separate regional map for AvioADSB coverage. Railways shows tracks and stations with a link to NTES for train status.</p>
+        <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 844,216 building footprints from OpenStreetMap and Overture. Heights use mapped data or estimates. Colours, façades and rooftop details are illustrations. Area pins and food stops show the surrounding neighbourhood. Cars, rickshaws, boats and the Metro are simulated. City buses use recent GPS reports matched to roads. The Flights panel shows reported positions when receivers have coverage. Open the separate regional map for AvioADSB coverage. Railways shows tracks and stations with a link to NTES for train status.</p>
         <p>Find the hidden patang in Daily Kite. Everyone gets the same clue each day at midnight in Ahmedabad.</p>
         <h3>Keyboard Shortcuts</h3>
         <div class="keys">
@@ -725,8 +737,8 @@
         <ul>
           <li>Architecture &amp; viewer inspired by <a href="https://pixelchennai.com/" target="_blank" rel="noopener">Pixel Chennai</a> (@rcdexta, MIT) &amp; <a href="https://isometriccities.com/" target="_blank" rel="noopener">Isometric Cities</a>.</li>
           <li>Heritage &amp; food culture companion: <a href="https://www.iamdavad.com/" target="_blank" rel="noopener">I Amdavad</a>.</li>
-          <li>Buildings &amp; map geometry: <a href="https://overturemaps.org/" target="_blank" rel="noopener">Overture Maps</a> &amp; © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</li>
-          <li>Buses from Amdavad ONE via <a href="https://api.reclaim.city/docs/">reclaim.city</a>. Aircraft reports from <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL). Weather from AviationWeather (VAAH). Metro rides are simulated.</li>
+          <li>Buildings, venues &amp; map geometry: <a href="https://overturemaps.org/" target="_blank" rel="noopener">Overture Maps</a> &amp; © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</li>
+          <li>Buses from Amdavad ONE via <a href="https://api.reclaim.city/docs/">reclaim.city</a>. Aircraft reports from <a href="https://flyitalyadsb.com/">FlyItalyADSB</a> (<a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, filtered and interpolated) and <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL). Weather from AviationWeather (VAAH). Metro rides are simulated.</li>
           <li>Height estimates adapted from <a target="_blank" rel="noopener" href="https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_Research_open-buildings-temporal_v1">Google Open Buildings Temporal v1</a> (2023), <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Contains modified Copernicus Sentinel data (2023).</li>
           <li>Deep-zoom engine: <a href="https://openseadragon.github.io/" target="_blank" rel="noopener">OpenSeadragon</a>.</li>
         </ul>
@@ -1074,7 +1086,7 @@
       // OSD reports click events even after a pan. Require an intentional
       // tap on the visible badge, never the empty space under its leader.
       el.dataset.place=p.slug;
-      p.clearance=({"swaminarayan-kalupur":77,"isro-sac":42,"sarkhej-roza":45,"moti-shahi-mahal":60,"hutheesing-jain-temple":58,"dutch-armenian-tombs":41,"kalupur-railway-station":55,"vastrapur-lake":62,"badshah-no-hajiro":45,"tagore-memorial-hall":62,"nid-paldi":55,"atal-bridge":82,"bhadra-fort":54,"teen-darwaja":37,"sidi-saiyyed-mosque":38,"jama-masjid":76,"narendra-modi-stadium":112,"kankaria-lake":44})[p.slug]||12;
+      p.clearance=({"sidi-bashir-minars":36,"harkunvar-haveli":27,"sabarmati-ashram":18,"cept-university":20,"magen-abraham-synagogue":25,"shah-alam-roza":30,"calico-museum":30,"jagannath-mandir-jamalpur":74,"swaminarayan-kalupur":77,"isro-sac":42,"sarkhej-roza":45,"moti-shahi-mahal":60,"hutheesing-jain-temple":58,"dutch-armenian-tombs":41,"kalupur-railway-station":55,"vastrapur-lake":62,"badshah-no-hajiro":45,"tagore-memorial-hall":62,"nid-paldi":55,"atal-bridge":82,"bhadra-fort":54,"teen-darwaja":37,"sidi-saiyyed-mosque":38,"jama-masjid":76,"narendra-modi-stadium":112,"kankaria-lake":44})[p.slug]||12;
       p.pin = el;
     }
 

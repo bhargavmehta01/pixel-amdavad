@@ -236,24 +236,13 @@ def bridge(root):
     return output
 
 
+def guide_buildings():
+    refs = json.loads((PUBLIC.parents[1] / 'pipeline/place_sources.json').read_text())
+    return {slug: record['footprint'] for slug, record in refs.items() if 'footprint' in record}
+
+
 def check_landmarks(root):
-    targets = {
-        "sarkhej-roza": 458701046,
-        "kalupur-railway-station": 1807800676,
-        "hutheesing-jain-temple": 4143270621,
-        "dada-harir-vav": 2787014643,
-        "moti-shahi-mahal": 3365465342,
-        "swaminarayan-kalupur": 1099545035,
-        "isro-sac": 2814565240,
-        "tagore-memorial-hall": 3063038838,
-        "badshah-no-hajiro": 3729848453,
-        "bhadra-fort": 4022505316,
-        "jama-masjid": 3859228289,
-        "sidi-saiyyed-mosque": 901603698,
-        "sidi-bashir-minars": 878541260,
-        "kankaria-lake": 3889319168,
-        "narendra-modi-stadium": 112960878,
-    }
+    targets = guide_buildings()
     places = json.loads((PUBLIC / "viewer_data.json").read_text())["places"]
     pins = {}
     for p in places:
@@ -310,8 +299,13 @@ def main():
             if counts[field]:
                 raise SystemExit(f"Geometry needs attention. {field} = {counts[field]}")
         pins = report["landmarks"]["pin_offsets_atlas"]
-        if len(pins) != 15 or any(d is None or d > 1 for d in pins.values()):
+        if len(pins) != 29 or any(d is None or d > 1 for d in pins.values()):
             raise SystemExit("Check landmark alignment")
+        if args.roads:
+            crossings = {o["seed"] for o in report["street_crossings"]}
+            affected = [slug for slug, seed in guide_buildings().items() if seed in crossings]
+            if affected:
+                raise SystemExit(f"Review road crossings at guide sites {affected}")
         painter = "".join((PUBLIC / "paint.js").read_text().split())
         if "w=bx-ax-12" not in painter:
             raise SystemExit(

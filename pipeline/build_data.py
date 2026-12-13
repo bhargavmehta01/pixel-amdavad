@@ -27,6 +27,7 @@ def in_canvas(meta: dict, x: float, y: float, margin: float = 80.0) -> bool:
 
 def build_viewer_data(meta: dict) -> dict:
     minimap_meta = json.load(open(OUT_DIR / "minimap_meta.json"))
+    sources = json.loads((Path(__file__).parent / "place_sources.json").read_text())
     places_out = []
     for idx, p in enumerate(PLACES, start=1):
         px, py = ll_to_px(meta, p["lng"], p["lat"])
@@ -34,6 +35,9 @@ def build_viewer_data(meta: dict) -> dict:
         places_out.append(
             {
                 "n": idx,
+                "kind": sources[p["slug"]]["kind"],
+                "source": sources[p["slug"]]["link"],
+                "heritage": sources[p["slug"]].get("architecture") or sources[p["slug"]].get("heritage"),
                 "slug": p["slug"],
                 "name": p["name"],
                 "gu": p["gu"],

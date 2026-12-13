@@ -290,3 +290,5 @@ def apply(values=None, preserve_holes=False):
 
 if __name__ == "__main__":
     apply()
+    from guide_atlas import update
+    update()
