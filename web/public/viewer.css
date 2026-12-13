@@ -1151,3 +1151,21 @@ body:has(:is(#metro-card,#bus-card,#flight-card):not([hidden])) .explore {z-inde
     width:auto;padding:9px 12px;
   }
 }
+/* Keep map controls clear of the sheet close button on short phones. */
+@media(max-width:760px) and (max-height:660px) {
+  body.dock-open .rail .tool:nth-child(3),body.dock-open .rail:before{display:none}
+}
+@media(max-width:760px) and (max-height:500px) {
+  body.dock-open :is(.rail,.topright,.explore){display:none}
+  body.dock-open .dock{bottom:max(10px,env(safe-area-inset-bottom))}
+}
+@media(max-width:760px) and (max-height:720px) {
+  body.dock-open:has(#flight-card:not([hidden])) .dock[data-mode=airport]{visibility:hidden}
+  body.dock-open:has(.dock[data-mode=airport]) #flight-card{
+    bottom:calc(max(15px,env(safe-area-inset-bottom)) + 71px)!important;
+    max-height:42dvh;overflow:auto
+  }
+}
+@media(max-width:760px) and (max-height:500px) {
+  body.dock-open:has(.dock[data-mode=airport]) #flight-card{bottom:max(10px,env(safe-area-inset-bottom))!important}
+}

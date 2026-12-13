@@ -81,6 +81,12 @@ def exercise(browser,w):
     click('[data-plane="541abc"]')
     assert p.locator('#flight-card').is_visible()
     assert p.locator('.fc-now').inner_text().startswith('Descending')
+    if w<500:
+        p.set_viewport_size({'width':320,'height':568})
+        p.wait_for_selector('.dock[data-mode=airport]',state='hidden')
+        assert p.locator('#flight-card').is_visible()
+        click('#flight-card [data-x]')
+        p.wait_for_selector('.dock[data-mode=airport]')
     click('.dock [data-act=close]')
     p.wait_for_function('!icFlights.on')
     p.route('**/api/flights',lambda r:r.abort())
@@ -92,6 +98,14 @@ def exercise(browser,w):
     p.wait_for_function('document.querySelector("#transit-info")?.textContent.includes("unavailable")')
     assert not p.evaluate('icBus.reports.length')
     assert p.locator('[data-route]').count()>0
+    if w<500:
+        for height in (568, 640, 667):
+            p.set_viewport_size({'width':320,'height':height})
+            p.wait_for_function("""()=>{
+                const rail=document.querySelector('.rail').getBoundingClientRect()
+                const sheet=document.querySelector('.dock').getBoundingClientRect()
+                return rail.bottom<=sheet.top
+            }""",timeout=3000)
     assert not errors,errors
     print(f'Passed {w}px: outskirts, road snapping, bad GPS, rail, ground/air reports and network outages')
     p.close()
