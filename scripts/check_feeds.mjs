@@ -147,5 +147,35 @@ const degraded=(await get('flights')).answer;
 assert.equal(degraded.ac[0].source,'adsb.lol');
 assert.ok(degraded.every<=12);
 console.log('Passed local receiver filtering, credentials, deduplication, paired fixes and fallback');
+// Licensed city and regional fixes use one shared 10 s lease for every viewer.
+delete env.AMD_RECEIVER_URL;
+env.FLYITALYADSB_API_KEY='test-only';
+let hits=0;
+globalThis.fetch=async(url,opts)=>{
+  if(!url.startsWith('https://api.flyitalyadsb.com/')){
+    assert.ok(!opts.headers['X-Api-Key']);return fallback(url,opts);
+  }
+  hits++;
+  assert.equal(opts.headers['X-Api-Key'],'test-only');
+  assert.equal(opts.redirect,'error');
+  const a={hex:'abc123',lat:23.077,lon:72.635,alt_baro:3600,seen_pos:1,track:70,gs:120,flight:'IGO321  '};
+  return Response.json({now:t,ac:[a,{...a,hex:'abc124',lon:73.17},
+    {...a,hex:'abc125',dbFlags:1},{...a,hex:'abc126',dbFlags:4},{...a,hex:'abc127',dbFlags:8},
+    {...a,hex:'abc128',lon:76},{...a,hex:'abc129',seen_pos:123}]});
+};
+const firstArea=(await get('flights')).answer;
+assert.equal(firstArea.source,'FlyItalyADSB');
+assert.equal(firstArea.ac.filter(a=>a.source==='FlyItalyADSB').length,1);
+assert.equal(firstArea.ac.find(a=>a.hex==='abc123').cs,'IGO321');
+assert.deepEqual(firstArea.regional.map(a=>a.hex),['abc124']);
+assert.ok(!JSON.stringify(firstArea).includes('test-only'));
+t+=9;
+await get('flights');
+assert.equal(hits,1);
+t++;
+const latest=(await get('flights')).answer;
+assert.equal(hits,2);
+assert.equal(latest.regional[0].history.length,2);
+console.log('Passed regional radius, permissions, shared lease and city separation');
 db.close();
 console.log('Passed aircraft cache concurrency, expiry, ground bounds, stale feed and empty coverage');

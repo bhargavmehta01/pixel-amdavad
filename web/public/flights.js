@@ -526,6 +526,7 @@
       tx.fillStyle = '#f1e8d2'; tx.fillText(txt, x0 + (sm ? 14 : 19) * u, y + 0.5 * u); tx.globalAlpha = 1;
     }
     if(on&&D&&D.ac.length&&D.ac.some(t=>serverNow()-t.fix>=((t.source||D.source)==="adsb.lol"?225:70))){D.ac=D.ac.filter(t=>where(t,sim.t,{}));refreshBoard();}
+    if(on)moveRadar();
     if (selHex && NOW - painted > 1000) { painted = NOW; paintNow(); }
     chip(ts, wx);
     if (!shown) { shown = true; for (const c of [nt, tp, air]) c.style.opacity = 1; }
@@ -727,10 +728,55 @@
     if(T.vs< -1.5)return loc("Descending","નીચે આવી રહ્યું છે");
     return loc("Airborne","હવામાં");
   }
+  // Transform projected metres back to east/north in the local UTM grid.
+  // Keep aircraft outside the atlas in this inset, never clamp them onto the city.
+  const radarOrigin=()=>paApp.ll2px(72.635,23.077);
+  function relative(o,centre){
+    const dx=(o.x-centre[0])/2, dy=o.y-centre[1];
+    const east=(dx-dy)/1000, north=(-dx-dy)/1000;
+    return [east,north,Math.hypot(east,north)];
+  }
+  let radarFrames=[], radarLast=0;
+  function moveRadar(){
+    if(!on||!radarFrames.length||NOW-radarLast<160)return;
+    radarLast=NOW;
+    const centre=radarOrigin();
+    for(const [node,t] of radarFrames){
+      const o={};
+      if(!where(t,sim.t,o)){refreshBoard();return;}
+      const [e,n]=relative(o,centre);
+      node.setAttribute("transform","translate("+e+" "+(-n)+") rotate("+o.hd+")");
+    }
+  }
+  function regionMarkup(city,away){
+    const centre=radarOrigin(), entries=city.concat(away);
+    const planes=entries.map((t,i)=>{
+      const o={};where(t,sim.t,o);
+      const [e,n]=relative(o,centre);
+      return '<g data-air-dot="'+i+'" transform="translate('+e+' '+(-n)+') rotate('+o.hd+')"><title>'+esc(t.label[1])+'</title><path fill="'+(i<city.length?'#ffbf64':'#baf5dd')+'" stroke="#07332e" stroke-width=".7" d="M0 -6Q1 -6 1 -2L6 1V2L1 1L.7 4L2 5V6L0 5.4L-2 6V5L-.7 4L-1 1L-6 2V1L-1 -2Q-1 -6 0 -6Z"/></g>';
+    }).join('');
+    const box=[[-16384,-8192],[49152,-8192],[49152,24576],[-16384,24576]].map(([x,y])=>{
+      const [e,n]=relative({x,y},centre);return e+','+(-n);
+    }).join(' ');
+    const rows=away.map(t=>{
+      const [e,n,d]=relative(t,centre);
+      const sector=Math.round((Math.atan2(e,n)+Math.PI*2)*4/Math.PI)%8;
+      const compass=loc(['N','NE','E','SE','S','SW','W','NW'],['ઉ','ઈ','પૂ','અગ્નિ','દ','નૈ','પ','વા']);
+      return '<div class="air-away"><b>'+esc(t.label[0])+'</b><span>'+Math.round(d)+' km '+compass[sector]+'</span><span>'+feet(t.alt)+'</span><small>'+fmt(t.fix)+'</small></div>';
+    }).join('');
+    return '<section class="air-range"><div class="range-info"><b>'+loc('Around AMD','AMD આસપાસ')+'</b><span>80 km</span><small>'+loc('City map','શહેરનો નકશો')+'</small></div>'+
+      '<svg viewBox="-122 -90 244 180" role="img" aria-label="'+loc('Aircraft within 80 kilometres of Ahmedabad airport, north up','અમદાવાદ એરપોર્ટથી ૮૦ કિમીનાં વિમાનો')+'">'+
+      '<g stroke="#83c8b466" fill="none" stroke-width=".7"><circle r="80"/><circle r="40" stroke-dasharray="2 3"/><path d="M-80 0H80M0 -80V80"/><polygon fill="#f1bc631f" stroke="#f6bd6f" points="'+box+'"/></g>'+
+      '<g fill="#a3c2b6" font-size="8" text-anchor="middle"><text y="-81">N</text><text y="88">S</text><text x="-87" y="3">W</text><text x="87" y="3">E</text><text y="-5" fill="#ffc778">AMD</text></g><circle r="2" fill="#ffbe6a"/>'+planes+'</svg></section>'+
+      (rows?'<p class="range-heading">'+loc('Beyond the city map','નકશાની બહાર')+' · '+away.length+'</p>'+rows:'');
+  }
   function refreshBoard(){
     const board=document.getElementById('air-board');
     if(!board||!on)return;
     const list=D?.ac.filter(T=>where(T,sim.t,{}))||[];
+    const away=D?.regional?.filter(T=>where(T,sim.t,{}))||[];
+    const fia=dock.querySelector('[data-fia-credit]');
+    if(fia)fia.hidden=!D?.sources?.includes('FlyItalyADSB')&&D?.source!=='FlyItalyADSB';
     const label=!D||D.refreshing?loc("Checking receivers…","અહેવાલો શોધી રહ્યા છીએ…"):
       D.unavailable?loc("Receivers unavailable","અહેવાલો ઉપલબ્ધ નથી"):
       !list.length?loc("No recent positions over the city","વિમાનનાં સ્થાન મળ્યાં નથી"):
@@ -740,8 +786,13 @@
       ?'<p>'+loc("Next check around ","આગામી તપાસ આશરે ")+fmt(D.built+D.every+1)+' IST</p>':'';
     const credit=dock.querySelector('[data-fi-credit]');
     if(credit)credit.hidden=!(D?.source==='adsb.fi'||list.some(t=>t.source==='adsb.fi'));
+    const focus=document.activeElement?.dataset?.plane;
     board.innerHTML='<p class="transit-note"><span>'+label+'</span>'+stamp+'</p>'+next+list.map(T=>
-      '<button class="transit-row" data-plane="'+esc(T.hex)+'"><b>'+esc(T.label[0])+'</b><span>'+status(T)+'</span><small>'+fmt(T.fix)+'</small></button>').join('');
+      '<button class="transit-row" data-plane="'+esc(T.hex)+'"><b>'+esc(T.label[0])+'</b><span>'+status(T)+'</span><small>'+fmt(T.fix)+'</small></button>').join('')+
+      (list.length+away.length?regionMarkup(list,away):'');
+    if(focus)board.querySelector('[data-plane="'+focus+'"]')?.focus({preventScroll:true});
+    const tracks=list.concat(away);
+    radarFrames=Array.from(board.querySelectorAll('[data-air-dot]'),el=>[el,tracks[Number(el.dataset.airDot)]]);
   }
   const radarEmbed = `<iframe src="https://avioadsb.org/embed/map?lat=23.077&amp;lon=72.635&amp;zoom=8&amp;accent=11675f&amp;compact=1"
   width="100%" height="275" style="border:0;max-width:100%"
@@ -752,6 +803,7 @@
     const title='<div class="dock-h"><h2>'+loc("Ahmedabad airport","અમદાવાદ એરપોર્ટ")+'<span>AMD · ';
     ui.dock('airport',title+loc("Aircraft reports","વિમાનોના અહેવાલ")+'</span></h2>'+close+
       '<div class="dock-body transit-panel"><div id="air-board" aria-live="polite"></div>'+
+      '<small data-fia-credit hidden><a href="https://flyitalyadsb.com/" rel="noopener" target="_blank">FlyItalyADSB</a> · <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener" target="_blank">CC BY-SA 4.0</a> · '+loc('Positions adapted','સ્થાન રૂપાંતરિત')+'</small>'+
       '<div class="flight-links">'+
       '<a class="transit-link" target="_blank" rel="noopener" href="'+airportURL+'?flightType=A">'+loc("Arrivals ↗","આગમન ↗")+'</a>'+
       '<a class="transit-link" target="_blank" rel="noopener" href="'+airportURL+'?flightType=D">'+loc("Departures ↗","પ્રસ્થાન ↗")+'</a></div>'+
@@ -799,9 +851,11 @@
       off=served-(sent+Date.now()/1000)/2;
       WX=a.wx?.length?{obs:a.wx}:null;
       if(planes){
-        if(!['adsb.lol','adsb.fi','readsb'].includes(a.source)||!Array.isArray(a.ac))throw Error('unknown source');
+        if(!['adsb.lol','adsb.fi','readsb','FlyItalyADSB'].includes(a.source)||!Array.isArray(a.ac))throw Error('unknown source');
         if(!airport)getAirport();
-        dress(a); prep(a); D=a;
+        a.regional=Array.isArray(a.regional)?a.regional:[];
+        const reports={ac:a.ac.concat(a.regional)};
+        dress(reports);prep(reports);D=a;
         if(selHex && !D.ac.some(t=>t.hex===selHex))closeCard();
       }
     }catch{
@@ -814,7 +868,7 @@
     if(!document.hidden)timer=setTimeout(load,wait*1000);
   }
   function show(yes){
-    on=yes;cv.hidden=!yes;pace=0;wake();
+    radarFrames=[];on=yes;cv.hidden=!yes;pace=0;wake();
     document.querySelector('[data-tool=flights]').setAttribute('aria-pressed',String(on));
     closeCard();D=null;HIT=null;
     if(on){

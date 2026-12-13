@@ -347,8 +347,9 @@ const seconds = () => Math.floor(Date.now()/1000);
 
 async function upstream(url, env) {
   const headers={"Accept":"application/json","User-Agent":"AapduAmdavad/1.0 (https://amdavad.mehtaghar.com)"};
+  if(url===FIA.url)headers["X-Api-Key"]=env.FLYITALYADSB_API_KEY;
   if(url.startsWith("https://api.adsb.lol/") && env.ADSB_LOL_KEY)headers["x-api-key"]=env.ADSB_LOL_KEY;
-  const response=await fetch(url,{headers,signal:AbortSignal.timeout(6500)});
+  const response=await fetch(url,{headers,redirect:'error',signal:AbortSignal.timeout(6500)});
   if(!response.ok)throw Error("upstream "+response.status);
   return response.json();
 }
@@ -412,6 +413,8 @@ const FI={name:'adsb.fi',key:'adsb_fi_v1',interval:12,url:'https://opendata.adsb
 const LOL={name:'adsb.lol',key:'adsb_lol_v1',interval:185,url:'https://api.adsb.lol/v2/point/23.077/72.635/40'};
 // Only a server-configured URL is eligible. No receiver endpoint, credentials,
 // raw messages or receiver metadata are forwarded to a visiting browser.
+// 10 s between globally leased requests = at most 267,840 in a 31-day month.
+const FIA={name:'FlyItalyADSB',key:'amd_fia_v1',interval:10,url:'https://api.flyitalyadsb.com/v2/lat/23.077/lon/72.635/dist/80'};
 const LOCAL={name:'readsb',key:'amd_readsb_v1',interval:5};
 async function localAircraft(env){
   const url=new URL(env.AMD_RECEIVER_URL);
@@ -460,14 +463,17 @@ async function aircraft(env,now,provider){
     const hex=clean(a.hex)?.toLowerCase();
     if(!/^[0-9a-f]{6}$/i.test(hex)||/^C/.test(a.category||"")||a.t==="TWR")continue;
     const [x,y]=llToPx(a.lon,a.lat);
-    if(!inMap(x,y))continue;
+    // Skip flagged military and privacy programme aircraft. Positions outside
+    // the illustrated atlas belong only in the airport-centred 80 km inset.
+    if((a.dbFlags & 13) || Math.hypot((a.lat-23.077)*110.75,(a.lon-72.635)*102.47)>80)continue;
+    if(!inMap(x,y) && provider!==FIA)continue;
     const ground=a.alt_baro==="ground",ft=a.alt_geom??a.alt_baro;
     if(ground && (a.lon<72.613||a.lon>72.658||a.lat<23.059||a.lat>23.098))continue;
     if(!ground&&!Number.isFinite(ft))continue;
     const type=clean(a.t),gs=Number.isFinite(a.gs)?a.gs:null;
     const heading=[a.track,a.true_heading,a.mag_heading].find(Number.isFinite);
     const rate=a.geom_rate??a.baro_rate;
-    ac.push({hex,cs:clean(a.flight)||hex.toUpperCase(),type,r:clean(a.r),sz:SIZE_MAP[type],
+    ac.push({hex,cs:clean(a.flight)||hex.toUpperCase(),type,r:provider===FIA?undefined:clean(a.r),sz:SIZE_MAP[type],
       fix:Math.min(seconds(),timestamp-a.seen_pos),x,y,ground,gs,heading,
       vs:Number.isFinite(rate)?rate*.00508:null,alt:ground?0:ft*.3048});
   }
@@ -501,6 +507,7 @@ async function aircraft(env,now,provider){
 async function handleFlights(url,env){
   const now=seconds(), skyOnly=url.searchParams.get("sky")==="1";
   const providers=env.DISABLE_ADSB_FI==='1'?[LOL]:[FI,LOL];
+  if(env.FLYITALYADSB_API_KEY)providers.unshift(FIA);
   if(env.AMD_RECEIVER_URL)providers.unshift(LOCAL);
   const [wx,...results]=await Promise.all([getVaahWeather(env,now),...(skyOnly?[]:
     providers.map(provider=>aircraft(env,now,provider).catch(error=>{
@@ -516,11 +523,12 @@ async function handleFlights(url,env){
     if(served-plane.fix>(p===LOL?225:70) || previous?.fix>=plane.fix)continue;
     latest.set(plane.hex,{...plane,source:p.name});
   }
-  const ac=[...latest.values()];
+  const ac=[],regional=[];
+  for(const a of latest.values())(inMap(a.x,a.y)?ac:regional).push(a);
   const source=ac[0]?.source||snapshots[0]?.p.name||providers[0].name;
-  return jsonRes({served,answer:{wx,built:snapshots[0]?.snap.built??now,t0:now,delay:0,
+  return jsonRes({served,answer:{wx,built:Math.max(...snapshots.map(({snap})=>snap.built),snapshots.length?0:now),t0:now,delay:0,
     every:Math.min(providers[0].interval,...snapshots.map(({snap,p})=>snap.every??p.interval)),
-    source,refreshing,unavailable:!skyOnly&&!snapshots.length&&!refreshing,ac}},
+    sources:snapshots.map(({p})=>p.name),regional,source,refreshing,unavailable:!skyOnly&&!snapshots.length&&!refreshing,ac}},
     200,skyOnly?{"cache-control":"public, max-age=120"}:{"access-control-allow-origin":url.origin});
 
 }

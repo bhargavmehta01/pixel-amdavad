@@ -21,7 +21,7 @@ def reports(route, live):
         alt=150,
         vs=-3,
         heading=45,
-        source="adsb.lol",
+        source="FlyItalyADSB",
         history=[
             [now - 42, 19000, 3500, 250, 45, 90, -3, False],
             [now - 5, 19000, 3000, 150, 45, 90, -3, False],
@@ -32,8 +32,9 @@ def reports(route, live):
             served=now,
             answer=dict(
                 built=now,
-                source="adsb.lol",
+                source="FlyItalyADSB",
                 ac=[plane] if live else [],
+                regional=[dict(plane, cs="TEST02", hex="abcdef", x=79000, y=-26000, history=[])] if live else [],
                 wx=[],
                 delay=0, every=12 if live else 185,
                 t0=now,
@@ -71,6 +72,9 @@ def check(browser, width, url):
     page.wait_for_function("!!icFlights.data")
     assert page.locator("[data-plane]").count() == int(live)
     if live:
+        assert page.locator("[data-air-dot]").count()==2
+        assert page.locator(".air-away").count()==1
+        assert page.locator("[data-fia-credit]").is_visible()
         assert page.evaluate("""()=>{
             const p=icFlights.data.ac[0],o={};
             return icFlights.where(p,0,o) && o.y>3000 && o.y<3500 &&
