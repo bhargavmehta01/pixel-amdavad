@@ -393,11 +393,17 @@ async function aircraft(env,now){
   const db=env.DB;
   const key='adsb_lol_v1';
   const previous=await db.prepare("SELECT val,updated_at FROM flight_meta WHERE key=?1").bind(key).first();
-  if(previous && now-previous.updated_at<185)return JSON.parse(previous.val);
+  if(previous && now-previous.updated_at<185){
+    const saved=JSON.parse(previous.val);
+    if(saved?.built===previous.updated_at)return saved;
+    // A visitor already has the refresh lease. Only show the loading state
+    // during the upstream timeout, never pass off an older snapshot as fresh.
+    return now-previous.updated_at<10?{refreshing:true}:null;
+  }
   const acquired=await db.prepare(
     "INSERT INTO flight_meta(key,val,updated_at) VALUES(?1,'null',?2) ON CONFLICT(key) DO UPDATE SET updated_at=?2 WHERE flight_meta.updated_at<=?3"
   ).bind(key,now,now-185).run();
-  if(!acquired.meta.changes)return null;
+  if(!acquired.meta.changes)return {refreshing:true};
   const raw=await upstream("https://api.adsb.lol/v2/point/23.077/72.635/16",env);
   const timestamp=raw.now>1e11?raw.now/1000:raw.now;
   if(!Array.isArray(raw.ac)||!Number.isFinite(timestamp)||Math.abs(timestamp-now)>45)throw Error("invalid aircraft feed");
@@ -418,6 +424,7 @@ async function aircraft(env,now){
       fix:Math.min(seconds(),timestamp-a.seen_pos),x,y,ground,gs,heading,
       vs:Number.isFinite(rate)?rate*.00508:null,alt:ground?0:ft*.3048});
   }
+  logEvent("aircraft_snapshot",{received:raw.ac.length,displayed:ac.length});
   const snapshot={ac,built:now};
   await db.prepare("UPDATE flight_meta SET val=?1 WHERE key=?2 AND updated_at=?3")
     .bind(JSON.stringify(snapshot),key,now).run();
@@ -430,9 +437,10 @@ async function handleFlights(url,env){
     logEvent("aircraft_unavailable",{error:String(error)});return null;
   })]);
   const served=Date.now()/1000;
-  const ok=snapshot && served-snapshot.built<200;
+  const refreshing=!!snapshot?.refreshing;
+  const ok=snapshot && !refreshing && served-snapshot.built<200;
   return jsonRes({served,answer:{wx,built:ok?snapshot.built:now,t0:now,delay:0,
-    every:185,source:"adsb.lol",unavailable:!skyOnly&&!ok,ac:ok?snapshot.ac.filter(a=>served-a.fix<225):[]}},
+    every:185,source:"adsb.lol",refreshing,unavailable:!skyOnly&&!ok&&!refreshing,ac:ok?snapshot.ac.filter(a=>served-a.fix<225):[]}},
     200,skyOnly?{"cache-control":"public, max-age=120"}:{});
 }
 

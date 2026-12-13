@@ -82,7 +82,9 @@
   }
 
   const t=(en,gu)=>app.lang==='gu'?gu:en;
-  const now=()=>Date.now()/1000;
+  // Use the response clock so an out-of-sync phone cannot keep stale buses on screen.
+  let clockOffset=0;
+  const now=()=>Date.now()/1000+clockOffset;
   const norm=s=>s.trim().toLowerCase();
   const dist=(x,y)=>Math.hypot(x,2*y)/Math.SQRT2;
   const reduced=matchMedia('(prefers-reduced-motion: reduce)');
@@ -145,8 +147,12 @@
     lastFeed=feed.issued;
     fixes=[];
     if(!Number.isFinite(lastFeed)||now()-lastFeed>180||lastFeed>now()+30)return;
+    const currentVersion=!feed.version||String(feed.version)===String(network.version);
     for(const raw of feed.buses){
-      const b=snap(raw);
+      if(!Number.isFinite(raw.x)||!Number.isFinite(raw.y)||!raw.id)continue;
+      // A new timetable may reuse route ids. Accept a unique direction name only.
+      if(!currentVersion&&!raw.name)continue;
+      const b=snap(currentVersion?raw:{...raw,route:''});
       if(!b)continue;
       const prev=before.get(b.id);
       if(prev&&b.run===prev.run){
@@ -330,8 +336,16 @@
     }
   });
   async function get(url){
+    const sent=Date.now()/1000;
     const r=await fetch(url,{signal:AbortSignal.timeout(14000)});
     if(!r.ok)throw Error('transit unavailable');
+    if(url==='/api/buses'){
+      const stamp=Date.parse(r.headers.get('date'))/1000;
+      if(Number.isFinite(stamp)){
+        const age=Number(r.headers.get('age'))||0;
+        clockOffset=stamp+age-(sent+Date.now()/1000)/2;
+      }
+    }
     return r.json();
   }
   async function poll(){

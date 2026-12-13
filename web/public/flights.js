@@ -611,7 +611,7 @@
     }
   }
 
-  let on = false, raf = 0, timer = 0, off = 0, built = 0, again = 0, asks = 0;
+  let on = false, raf = 0, timer = 0, off = 0, asks = 0;
   const SKY_S = 600;
   const serverNow = () => Date.now() / 1000 + off;
   function dress(file) {
@@ -637,18 +637,21 @@
     const board=document.getElementById('air-board');
     if(!board || !on)return;
     const list=D?.ac.filter(T=>where(T,sim.t,{}))||[];
-    const label=!D?loc("Checking aircraft reports…","વિમાનોની માહિતી શોધી રહ્યા છીએ…"):
+    const label=!D||D.refreshing?loc("Checking aircraft reports…","વિમાનોની માહિતી શોધી રહ્યા છીએ…"):
       D.unavailable?loc("Aircraft feed unavailable","વિમાનોની માહિતી ઉપલબ્ધ નથી"):
       !list.length?loc("No recent positions reported","નવા અહેવાલ નથી"):
       loc("Reported positions","નોંધાયેલાં સ્થાનો")+" · "+list.length;
-    board.innerHTML='<p class="transit-note">'+label+'</p>'+list.map(T=>
+    const stamp=D&&!D.refreshing&&!D.unavailable?'<time>'+fmt(D.built)+'</time>':'';
+    board.innerHTML='<p class="transit-note"><span>'+label+'</span>'+stamp+'</p>'+list.map(T=>
       '<button class="transit-row" data-plane="'+esc(T.hex)+'"><b>'+esc(T.label[0])+'</b><span>'+status(T)+'</span><small>'+fmt(T.fix)+'</small></button>').join('');
   }
   function airportPanel(){
     ui.dock('airport','<div class="dock-h"><h2>'+loc("Ahmedabad airport","અમદાવાદ એરપોર્ટ")+
       '<span>AMD · '+loc("Aircraft reports","વિમાનોના અહેવાલ")+'</span></h2><button type="button" class="icon-btn" data-act="close" aria-label="'+loc("Close","બંધ કરો")+'">'+ui.icon("x")+'</button></div>'+
-      '<div class="dock-body transit-panel"><a class="transit-link" target="_blank" rel="noopener" href="'+airportURL+'">'+loc("Official arrivals & departures ↗","આગમન અને પ્રસ્થાન ↗")+'</a>'+
-      '<p>'+loc("Last reported locations, updated about every 3 minutes. Includes passing flights. Ground coverage is limited. Check the airport board for domestic and international flights.","છેલ્લાં નોંધાયેલાં સ્થાન દર ૩ મિનિટે અપડેટ થાય છે. ઉપરથી પસાર થતાં વિમાનો પણ સામેલ છે. જમીન પરની માહિતી મર્યાદિત છે.")+'</p>'+
+      '<div class="dock-body transit-panel"><div class="flight-links">'+
+      '<a class="transit-link" target="_blank" rel="noopener" href="'+airportURL+'?flightType=A">'+loc("Arrivals ↗","આગમન ↗")+'</a>'+
+      '<a class="transit-link" target="_blank" rel="noopener" href="'+airportURL+'?flightType=D">'+loc("Departures ↗","પ્રસ્થાન ↗")+'</a></div>'+
+      '<p>'+loc("Use the official boards above for domestic and international flights. The map shows reported positions about every 3 minutes, including overflights. Many aircraft on the ground are missing.","દેશી અને આંતરરાષ્ટ્રીય ફ્લાઇટ માટે ઉપર એરપોર્ટની યાદી જુઓ. નકશો લગભગ દર ૩ મિનિટે મળતાં સ્થાન બતાવે છે. ઉપરથી પસાર થતાં વિમાનો પણ દેખાય છે. જમીન પરનાં બધાં વિમાનો દેખાતાં નથી.")+'</p>'+
       '<div id="air-board" aria-live="polite"></div><small>IST · <a target="_blank" rel="noopener" href="https://www.adsb.lol/">adsb.lol</a> · ODbL</small></div>');
     refreshBoard();
   }
@@ -674,7 +677,7 @@
       off=served-(sent+Date.now()/1000)/2;
       WX=a.wx?.length?{obs:a.wx}:null;
       if(planes){
-        if(a.source!=='adsb.lol')throw Error('unknown source');
+        if(a.source!=='adsb.lol'||!Array.isArray(a.ac))throw Error('unknown source');
         dress(a); prep(a); D=a;
         if(selHex && !D.ac.some(t=>t.hex===selHex))closeCard();
       }
@@ -684,7 +687,7 @@
     }
     if(n!==asks)return;
     refreshBoard();pace=0;wake();
-    const wait=planes?(D.unavailable?60:Math.max(12,D.built+187-serverNow())):SKY_S;
+    const wait=planes?(D.refreshing?5:D.unavailable?60:Math.max(12,D.built+187-serverNow())):SKY_S;
     if(!document.hidden)timer=setTimeout(load,wait*1000);
   }
   function show(yes){

@@ -2,6 +2,7 @@
 import json
 import time
 import sys
+from email.utils import formatdate
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -19,7 +20,7 @@ def exercise(browser,w):
     def buses(r):
         t=time.time()
         good=dict(id='test',name=route[0],route='2945',fix=t-5,x=x,y=y,next='Example')
-        r.fulfill(json={'issued':t,'buses':[good,dict(good,id='stale',fix=t-360),
+        r.fulfill(headers={'date':formatdate(t,usegmt=True)},json={'issued':t,'buses':[good,dict(good,id='stale',fix=t-360),
             dict(good,id='wrong',name='Wrong'),dict(good,id='too far',x=48500,y=23000),
             dict(good,id='future',fix=t+800)]})
     def sky(r):
@@ -28,6 +29,8 @@ def exercise(browser,w):
         fields=[good,dict(good,hex='541abc',cs='TEST02',ground=False,x=18890,y=3800,alt=1030,gs=179,vs=-4),
                 dict(good,hex='555555',cs='OLD',fix=t-300)]
         r.fulfill(json={'served':t,'answer':dict(ac=fields,source='adsb.lol',built=t,t0=t,delay=0,wx=[])})
+    p.route('**/api/memories',lambda r:r.fulfill(json={'memories':[
+        dict(id='seed-manek-chowk',x=19241.1,y=9042.7,text='Example',author='Test',year='2024')]}))
     p.route('**/api/buses',buses)
     p.route('**/api/flights',sky)
     p.goto(base+'?lat=23.01857&lng=72.52015&zoom=1.12',wait_until='domcontentloaded')
@@ -40,8 +43,22 @@ def exercise(browser,w):
     def click(q):
         a=p.locator(q).first
         a.tap() if w<500 else a.click()
+    p.evaluate("""()=>{
+        const m=paApp.data.places.find(a=>a.slug==='manek-chowk')
+        paApp.flyTo(m.x,m.y,80,true)
+        paApp.toolEls.memories.click()
+    }""")
+    p.wait_for_selector('.mem-pin',state='attached')
+    assert p.evaluate("""()=>{
+        const m=paApp.data.places.find(a=>a.slug==='manek-chowk')
+        const pin=viewer.getOverlayById(document.querySelector('.mem-pin'))
+        const xy=paApp.fromVp(pin.location)
+        return Math.hypot(xy.x-m.x,xy.y-m.y)<.1
+    }""")
+    p.evaluate('window.realNow=Date.now; Date.now=()=>realNow()+900000')
     p.keyboard.press('b')
     p.wait_for_function('icBus.reports.length>0')
+    assert not p.evaluate('paMemories.picking')
     assert p.evaluate('icBus.reports.map(r=>[r.id,r.offset])')==[['test',0]]
     click('[data-agency="AJL"]')
     click('[data-route="2945"]')
@@ -49,6 +66,7 @@ def exercise(browser,w):
     p.wait_for_function('viewer.world.getItemAt(2).getFullyLoaded()')
     assert p.evaluate('document.querySelector("#bus-layer").width')==2*w
     assert p.evaluate('viewer.world.getItemAt(2).getOpacity()')==1
+    p.evaluate('Date.now=realNow')
     p.keyboard.press('r')
     click('[data-station="ADI"]')
     assert p.locator('[data-station]').count()>=30
@@ -56,6 +74,7 @@ def exercise(browser,w):
     p.keyboard.press('t')
     p.wait_for_selector('[data-plane="123acd"]')
     assert p.locator('[data-plane]').count()==2
+    assert p.locator('.flight-links a').evaluate_all('(links)=>links.map(a=>new URL(a.href).searchParams.get("flightType"))')==['A','D']
     click('[data-plane="123acd"]')
     p.wait_for_function('icFlights.hit.planes.length>0')
     assert p.evaluate("""()=>{const o={},a=icFlights.data.ac[0];return icFlights.where(a,120,o)&&o.x===a.x&&o.y===a.y&&o.h===0}""")

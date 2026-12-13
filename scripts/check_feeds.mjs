@@ -1,0 +1,65 @@
+// Run with Node 22.13+ from the repository. This test does not use network or a live database.
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import worker from '../worker/src/index.js';
+
+const db=new DatabaseSync(':memory:');
+db.exec(readFileSync(new URL('../worker/schema.sql',import.meta.url),'utf8'));
+const env={DB:{prepare(sql){
+  const stmt=db.prepare(sql);
+  let fields=[];
+  return {
+    bind(...args){fields=args;return this;},
+    async first(){return stmt.get(...fields);},
+    async run(){return {meta:stmt.run(...fields)};}
+  };
+}}};
+const epoch=Math.floor(Date.now()/1000);
+let t=epoch;
+Date.now=()=>t*1000;
+const get=async path=>(await worker.fetch(new Request('https://example.test/api/'+path),env,{waitUntil(){}})).json();
+let release;
+const first=new Promise(resolve=>{release=resolve;});
+let calls=0;
+globalThis.fetch=async url=>{
+  if(url.startsWith('https://aviationweather.gov/'))return Response.json([]);
+  assert.ok(url.startsWith('https://api.adsb.lol/'));
+  if(++calls===1)await first;
+  if(calls===2)return Response.json({ac:[],now:t});
+  if(calls===3)return Response.json({ac:[],now:t-100});
+  const base={hex:'112233',lat:23.077,lon:72.635,alt_baro:'ground',gs:11,seen_pos:2};
+  return Response.json({now:t*1000,ac:[
+    base,{...base,hex:'112234',alt_baro:2200,baro_rate:-600},
+    {...base,hex:'112235',seen_pos:65},
+    {...base,hex:'112236',lon:72.58},
+    {...base,hex:'112237',category:'C1'},
+    {...base,hex:'112238',lat:null},
+  ]});
+};
+const req=get('flights');
+await new Promise(resolve=>setImmediate(resolve));
+const waiter=(await get('flights')).answer;
+assert.equal(waiter.refreshing,true);
+assert.equal(waiter.unavailable,false);
+release();
+const report=(await req).answer;
+assert.deepEqual(report.ac.map(p=>p.ground),[true,false]);
+assert.equal(report.ac[0].fix,t-2);
+assert.ok(report.ac[1].vs<0);
+t+=184;
+assert.deepEqual((await get('flights')).answer.ac,report.ac);
+assert.equal(calls,1);
+t+=1;
+const none=(await get('flights')).answer;
+assert.equal(none.unavailable,false);
+assert.deepEqual(none.ac,[]);
+assert.equal(calls,2);
+t+=185;
+assert.equal((await get('flights')).answer.unavailable,true);
+t+=30;
+assert.equal((await get('flights')).answer.unavailable,true);
+await get('flights?sky=1');
+assert.equal(calls,3);
+db.close();
+console.log('Passed aircraft cache concurrency, expiry, ground bounds, stale feed and empty coverage');

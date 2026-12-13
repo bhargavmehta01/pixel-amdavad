@@ -1125,6 +1125,7 @@ body:has(:is(#metro-card,#bus-card,#flight-card):not([hidden])) .explore {z-inde
 .transit-tabs button {padding:9px;flex:1;border-radius:9px}
 .transit-tabs button[aria-pressed=true] {background:#ffbd5a;color:#113b36;font-weight:600}
 .transit-back {color:#ffca65;padding:9px 0}
+.flight-links {display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .transit-link {display:block;text-align:center;border-radius:10px;padding:12px 6px;background:#f6bd63;color:#163632!important;text-decoration:none;font-weight:600;margin-bottom:12px}
 .transit-find {display:block;margin:12px 0;width:100%;border:1px solid #fff5;border-radius:10px;color:white;background:#13312ee0;padding:11px 12px;font:inherit;font-size:16px}
 .transit-find::placeholder {color:#dfdecc}

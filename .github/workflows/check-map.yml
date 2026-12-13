@@ -1,0 +1,25 @@
+name: Check illustrated map and transit
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  map:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            web/public
+            worker
+            site-tiles/flights
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install Pillow==11.2.1 playwright==1.52.0
+      - run: python scripts/check_release.py

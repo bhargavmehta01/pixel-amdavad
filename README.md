@@ -30,7 +30,12 @@ The new map preserves the original origin and scale, spanning 65,536 × 32,768 l
 
 Download [Ahmedabad GTFS](https://maps.reclaim.city/gtfs/ahmedabad.zip) to `.cache/ahmedabad.zip`. From `pipeline/`, run `uv run python build_transit.py` after OSM extraction. Route lines are matched to the painted road network. Unmatched sections are omitted. This replaces the historical bus tile pipeline. When the feed changes, check route identities and distances again. The checked-in build uses feed version 20261123.
 
-Run `python3 scripts/check_transit.py http://127.0.0.1:8765/` with Playwright and Chrome. It tests distant suburbs, stale and misplaced reports, aircraft selection, rail stations and feed failures using controlled browser responses. Separately, `scripts/check_atlas.py` verifies that every route and railway segment is present in the published map cells.
+Run `python3 scripts/check_release.py` from the repository root with Node 24, Chrome, Python, Pillow and Playwright. The same suite runs on pushes and pull requests. It starts a temporary local preview, uses an in-memory database and tests with controlled reports. It does not submit memories or reports to production.
+
+- `scripts/check_atlas.py` validates map cells, overview tiles, place images and every bus and rail segment, then exercises the interface at two sizes when given `--url`.
+- `scripts/check_transit.py` checks suburbs, memory alignment, clock differences, bad GPS reports, aircraft selection, railway stations and outages.
+- `scripts/check_bus_turn.py` samples the actual canvas coordinates through a bend between two controlled observations.
+- `scripts/check_feeds.mjs` tests aircraft filtering, a second visitor during a refresh, provider failure and cache expiry. The checks do not measure local receiver coverage or validate the provider’s observations in the field.
 
 ### Design references
 

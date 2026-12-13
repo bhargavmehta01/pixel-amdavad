@@ -24,12 +24,27 @@
     }
   }
 
+  // Attach built-in examples to the same coordinates as their place cards.
+  // Coordinates supplied by community members are never moved.
+  const seedPlaces = {
+    "seed-manek-chowk": "manek-chowk",
+    "seed-atal-bridge": "atal-bridge",
+    "seed-law-garden": "law-garden-khau-gali",
+    "seed-iima-plaza": "iim-ahmedabad",
+    "seed-sabarmati-ashram": "sabarmati-ashram",
+    "seed-lucky-tea": "lucky-tea-stall",
+    "seed-kankaria-lake": "kankaria-lake",
+  };
+  const byline = m => m.id.startsWith("seed-")
+    ? (app.lang === "gu" ? "ઉદાહરણ" : "Example memory")
+    : app.esc(m.author || "Amdavadi");
+
   function openMemoryCard(m) {
     const owned = store.get("pa-mem-tokens")[m.id];
     const gu = app.lang === "gu";
     app.showDock(`
       <div class="dock-h">
-        <h2>${gu ? "અમદાવાદની યાદ" : "Amdavad Memory"}<span>${app.esc(m.author || "Amdavadi")} ${m.year ? `· ${app.esc(m.year)}` : ""}</span></h2>
+        <h2>${gu ? "અમદાવાદની યાદ" : "Amdavad Memory"}<span>${byline(m)} ${m.year ? `· ${app.esc(m.year)}` : ""}</span></h2>
         <button class="icon-btn" type="button" data-act="close" aria-label="Close">${app.ICONS.x}</button>
       </div>
       <div class="dock-body">
@@ -76,7 +91,7 @@
       <div class="dock-body">
         ${group.map((m) => `
           <div class="trail-card mem-item" data-mid="${app.esc(m.id)}">
-            <div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:4px">${app.esc(m.author || "Amdavadi")}${m.year ? ` · ${app.esc(m.year)}` : ""}</div>
+            <div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:4px">${byline(m)}${m.year ? ` · ${app.esc(m.year)}` : ""}</div>
             <div style="font-size:13px;color:var(--cream);line-height:1.45">"${app.esc(m.text)}"</div>
           </div>
         `).join("")}
@@ -157,7 +172,11 @@
     return fetch("/api/memories")
       .then((r) => (r.ok ? r.json() : { memories: [] }))
       .then((d) => {
-        memories = d.memories || [];
+        memories = (d.memories || []).map(m => {
+          const slug = seedPlaces[m.id];
+          const place = slug && app.data?.places.find(p => p.slug === slug);
+          return place ? { ...m, x: place.x, y: place.y } : m;
+        });
         renderPins();
       })
       .catch(() => {});
@@ -217,6 +236,15 @@
     });
   }
 
+  for (const key of ["bus", "rail", "flights", "metro"]) {
+    app.toolEls[key]?.addEventListener("click", () => {
+      if (!memOn) return;
+      memOn = picking = false;
+      app.toolEls.memories.setAttribute("aria-pressed", "false");
+      clearPins();
+    });
+  }
+
   app.toolEls.memories.addEventListener("click", () => {
     memOn = !memOn;
     app.toolEls.memories.setAttribute("aria-pressed", String(memOn));
@@ -233,6 +261,7 @@
 
   app.v.addHandler("canvas-click", (e) => {
     if (!memOn || !picking || !e.quick) return;
+    if (document.body.classList.contains("transit-view") || window.icFlights?.on || window.icMetro?.on) return;
     if (e.originalEvent?.target?.closest(".pin, .mem-pin, .secret-pin")) return;
     if (!app.v.world.getItemCount()) return;
     const pt = app.elemToLogical(e.position);

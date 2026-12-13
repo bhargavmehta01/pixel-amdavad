@@ -720,9 +720,9 @@
         <button class="icon-btn" type="button" data-act="close" aria-label="${t("close")}">${ICONS.x}</button>
       </div>
       <div class="dock-body">
-        <p><b>Aapdu Amdavad</b> is an interactive isometric illustrated map of Greater Ahmedabad, Gujarat — spanning from Motera Stadium and SVPI Airport in the north to Sarkhej Roza and Kankaria Lake in the south.</p>
+        <p><b>Aapdu Amdavad</b> is an interactive isometric illustrated map of Greater Ahmedabad, Gujarat. Explore the old city, follow the Sabarmati or head out to Bopal, Vastral and GIFT City.</p>
         <h3>How it works</h3>
-        <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 303,075 building footprints from OpenStreetMap and Overture. Heights, colours and architectural details are illustrative. The moving street traffic and riverboats are simulated.</p>
+        <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 844,350 building footprints from OpenStreetMap and Overture. Heights, colours and architectural details are illustrative. Cars, rickshaws, boats and the Metro are simulated. City buses use recent GPS reports matched to roads. The airport shows reported positions, including passing aircraft. Railways shows tracks and stations with a link to NTES for train status.</p>
         <p>Find the hidden patang in Daily Kite. Everyone gets the same clue each day at midnight in Ahmedabad.</p>
         <h3>Keyboard Shortcuts</h3>
         <div class="keys">
@@ -739,7 +739,7 @@
           <kbd>S</kbd><span>Toggle Ambient Amdavad Soundscape</span>
           <kbd>G</kbd><span>Cycle Moods: Daylight / Night / Uttarayan</span>
           <kbd>E</kbd><span>1411–2026 Era Timeline</span>
-          <kbd>L</kbd><span>Toggle Pixel-Art vs Blueprint layer</span>
+          <kbd>L</kbd><span>Switch between the illustrated map and blueprint</span>
           <kbd>N</kbd><span>Toggle Place &amp; Road Labels</span>
           <kbd>F</kbd><span>Fullscreen</span>
         </div>
