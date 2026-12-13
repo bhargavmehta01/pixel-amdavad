@@ -33,6 +33,7 @@ CREATE TABLE IF NOT EXISTS reports (
   lng REAL NOT NULL,
   category TEXT NOT NULL,
   note TEXT NOT NULL,
+  token TEXT DEFAULT '',
   created_at INTEGER NOT NULL
 );
 

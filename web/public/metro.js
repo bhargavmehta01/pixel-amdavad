@@ -222,7 +222,7 @@
   const lc = Object.assign(document.createElement('canvas'), { id: 'metro-lines' }), lx = lc.getContext('2d'), dockEl = document.querySelector('.dock');
   v.canvas.insertBefore(lc, cv);
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), coarse = matchMedia('(pointer: coarse)'), mobile = () => innerWidth <= 720;
-  const AIW = () => v.world.getItemAt(0)?.source?.dimensions?.x || 32768;
+  const AIW = () => 32768;
   const showing = () => { const ai = v.world.getItemAt(0); return !!ai && ai.getOpacity() > 0; };
   const sim = { t: Math.random() * 3600, speed: 1 };
   let F = null, riding = null, phase = '', moved = 0, shown = '', lift = 0, raf = 0, last = 0, drawn = false, painted = false, hot = false, was = null;

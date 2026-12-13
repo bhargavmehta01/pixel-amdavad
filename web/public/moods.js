@@ -56,9 +56,8 @@
   addEventListener("resize", resize);
 
   function toScreen(ix, iy) {
-    const it = app.v.world.getItemAt(0);
-    if (!it) return null;
-    return app.v.viewport.pixelFromPoint(it.imageToViewportCoordinates(ix, iy), true);
+    if (!app.v.world.getItemCount()) return null;
+    return app.v.viewport.pixelFromPoint(app.toVp(ix, iy), true);
   }
 
   function drawFrame(nowMs) {

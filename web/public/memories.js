@@ -1,5 +1,7 @@
 /**
  * Pixel Amdavad — Community Memory Pins backed by Cloudflare D1 (/api/memories)
+ * Features zoom-aware clustering (36 px screen radius), year validation (1900..current),
+ * and owner "Take it back" deletion via localStorage token.
  */
 (() => {
   const app = window.paApp;
@@ -14,11 +16,11 @@
   let picking = false;
   let memories = [];
   const pins = [];
+  let clusterTimer = 0;
 
   function clearPins() {
     while (pins.length) {
-      const el = pins.pop();
-      app.v.removeOverlay(el);
+      app.v.removeOverlay(pins.pop());
     }
   }
 
@@ -33,8 +35,8 @@
       <div class="dock-body">
         <p style="font-size:15px;line-height:1.6;color:#fff7eb">"${app.esc(m.text)}"</p>
         <div class="dock-actions">
-          <button type="button" class="btn" id="mem-center">${gu ? "અહીં કેન્દ્રિત કરો" : "Center"}</button>
-          ${owned ? `<button type="button" class="btn" id="mem-del">${gu ? "કાઢી નાખો" : "Delete mine"}</button>` : `<button type="button" class="btn" id="mem-flag">${gu ? "ફ્લેગ કરો" : "Flag"}</button>`}
+          <button type="button" class="pillbtn primary" id="mem-center">${gu ? "અહીં કેન્દ્રિત કરો" : "Center"}</button>
+          ${owned ? `<button type="button" class="pillbtn" id="mem-del">${gu ? "પાછું લો" : "Take it back"}</button>` : `<button type="button" class="pillbtn" id="mem-flag">${gu ? "ફ્લેગ કરો" : "Flag"}</button>`}
         </div>
       </div>
     `);
@@ -45,7 +47,10 @@
         headers: { "x-memory-token": owned },
       }).then((r) => {
         if (r.ok) {
-          app.toast(gu ? "યાદ દૂર કરી." : "Memory removed.");
+          const toks = store.get("pa-mem-tokens");
+          delete toks[m.id];
+          store.set("pa-mem-tokens", toks);
+          app.toast(gu ? "યાદ દૂર કરી." : "Memory taken back.");
           app.closeDock();
           loadMemories();
         }
@@ -58,25 +63,95 @@
     });
   }
 
+  function openClusterCard(group) {
+    const gu = app.lang === "gu";
+    const cx = group.reduce((s, m) => s + m.x, 0) / group.length;
+    const cy = group.reduce((s, m) => s + m.y, 0) / group.length;
+    app.flyTo(cx, cy, Math.min(8, app.v.viewport.getZoom(true) * 2.2));
+    app.showDock(`
+      <div class="dock-h">
+        <h2>${group.length} ${gu ? "યાદો અહીં" : "Memories Here"}<span>${gu ? "વાંચવા કોઈપણ પર ક્લિક કરો" : "Click any memory to open"}</span></h2>
+        <button class="icon-btn" type="button" data-act="close" aria-label="Close">${app.ICONS.x}</button>
+      </div>
+      <div class="dock-body">
+        ${group.map((m) => `
+          <div class="trail-card mem-item" data-mid="${app.esc(m.id)}">
+            <div style="font-size:12px;color:var(--gold);font-weight:600;margin-bottom:4px">${app.esc(m.author || "Amdavadi")}${m.year ? ` · ${app.esc(m.year)}` : ""}</div>
+            <div style="font-size:13px;color:var(--cream);line-height:1.45">"${app.esc(m.text)}"</div>
+          </div>
+        `).join("")}
+      </div>
+    `);
+    document.querySelectorAll(".mem-item").forEach((el) => {
+      el.addEventListener("click", () => {
+        const hit = group.find((m) => m.id === el.dataset.mid);
+        if (hit) openMemoryCard(hit);
+      });
+    });
+  }
+
   function renderPins() {
     clearPins();
-    if (!memOn) return;
-    const it = app.v.world.getItemAt(0);
-    if (!it) return;
-    for (const m of memories) {
+    if (!memOn || !app.v.world.getItemCount()) return;
+    // Greedy screen-space clustering within 36 px radius
+    const pts = memories.map((m) => ({
+      m,
+      s: app.v.viewport.pixelFromPoint(app.toVp(m.x, m.y), true),
+    }));
+    const clusters = [];
+    const used = new Uint8Array(pts.length);
+    for (let i = 0; i < pts.length; i++) {
+      if (used[i]) continue;
+      used[i] = 1;
+      const group = [pts[i].m];
+      let sx = pts[i].s.x, sy = pts[i].s.y;
+      for (let j = i + 1; j < pts.length; j++) {
+        if (used[j]) continue;
+        if (Math.hypot(pts[j].s.x - sx, pts[j].s.y - sy) <= 36) {
+          used[j] = 1;
+          group.push(pts[j].m);
+        }
+      }
+      const ax = group.reduce((a, b) => a + b.x, 0) / group.length;
+      const ay = group.reduce((a, b) => a + b.y, 0) / group.length;
+      clusters.push({ x: ax, y: ay, group });
+    }
+
+    for (const cl of clusters) {
       const el = document.createElement("div");
-      el.className = "mem-pin";
-      el.title = m.text.slice(0, 60);
-      el.innerHTML = `<div class="mem-dot"><span>♥</span></div>`;
-      app.v.addOverlay({
-        element: el,
-        location: it.imageToViewportCoordinates(m.x, m.y),
-        placement: OpenSeadragon.Placement.BOTTOM,
-      });
-      new OpenSeadragon.MouseTracker({ element: el, clickHandler: () => openMemoryCard(m) });
+      if (cl.group.length === 1) {
+        const m = cl.group[0];
+        el.className = "mem-pin";
+        el.title = m.text.slice(0, 60);
+        el.innerHTML = `<div class="mem-dot"><span>♥</span></div>`;
+        app.v.addOverlay({
+          element: el,
+          location: app.toVp(m.x, m.y),
+          placement: OpenSeadragon.Placement.BOTTOM,
+        });
+        new OpenSeadragon.MouseTracker({ element: el, clickHandler: () => openMemoryCard(m) });
+      } else {
+        el.className = "mem-pin mem-cluster";
+        el.title = `${cl.group.length} memories here`;
+        el.innerHTML = `<div class="mem-cluster-dot">${cl.group.length}</div>`;
+        app.v.addOverlay({
+          element: el,
+          location: app.toVp(cl.x, cl.y),
+          placement: OpenSeadragon.Placement.CENTER,
+        });
+        new OpenSeadragon.MouseTracker({ element: el, clickHandler: () => openClusterCard(cl.group) });
+      }
       pins.push(el);
     }
   }
+
+  function scheduleCluster() {
+    if (!memOn) return;
+    clearTimeout(clusterTimer);
+    clusterTimer = setTimeout(renderPins, 110);
+  }
+  app.v.addHandler("animation-finish", scheduleCluster);
+  app.v.addHandler("resize", scheduleCluster);
 
   function loadMemories() {
     return fetch("/api/memories")
@@ -91,6 +166,7 @@
   function showPinModal(x, y) {
     const [lng, lat] = app.px2ll(x, y);
     const gu = app.lang === "gu";
+    const maxYear = new Date().getFullYear();
     app.showDock(`
       <div class="dock-h">
         <h2>${gu ? "નવી યાદ ઉમેરો" : "Pin a Memory Here"}<span>${lat.toFixed(4)}°N, ${lng.toFixed(4)}°E</span></h2>
@@ -99,9 +175,9 @@
       <div class="dock-body">
         <form id="mem-form">
           <textarea class="field" id="mem-text" rows="4" maxlength="280" placeholder="${gu ? "આ સ્થળ સાથે જોડાયેલી તમારી ખાસ યાદ લખો..." : "What do you remember about this corner of Amdavad?"}" required></textarea>
-          <input class="field" id="mem-author" maxlength="40" placeholder="${gu ? "તમારું નામ (વૈકલ્પિક)" : "Your name (optional)"}">
-          <input class="field" id="mem-year" maxlength="12" placeholder="${gu ? "વર્ષ (દા.ત. ૨૦૧૮)" : "Year (optional, e.g. 2018)"}">
-          <button type="submit" class="btn primary">${gu ? "યાદ સાચવો" : "Save Memory"}</button>
+          <input class="field" id="mem-author" maxlength="40" placeholder="${gu ? "તમારું નામ (વૈકલ્પિક)" : "Your name (optional, up to 40 chars)"}">
+          <input class="field" id="mem-year" type="number" min="1900" max="${maxYear}" placeholder="${gu ? `વર્ષ (૧૯૦૦–${maxYear})` : `Year (optional, 1900–${maxYear})`}">
+          <button type="submit" class="pillbtn primary">${gu ? "યાદ સાચવો" : "Save Memory"}</button>
         </form>
       </div>
     `);
@@ -109,13 +185,24 @@
       e.preventDefault();
       const text = document.getElementById("mem-text").value.trim();
       const author = document.getElementById("mem-author").value.trim();
-      const year = document.getElementById("mem-year").value.trim();
+      const yearRaw = document.getElementById("mem-year").value.trim();
+      if (yearRaw) {
+        const yNum = Number(yearRaw);
+        if (!Number.isInteger(yNum) || yNum < 1900 || yNum > maxYear) {
+          app.toast(gu ? `કૃપા કરીને ૧૯૦૦ થી ${maxYear} વચ્ચેનું વર્ષ દાખલ કરો` : `Year must be between 1900 and ${maxYear}.`);
+          return;
+        }
+      }
       fetch("/api/memories", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ x, y, lat, lng, text, author, year }),
+        body: JSON.stringify({ x, y, lat, lng, text, author, year: yearRaw }),
       })
-        .then((r) => r.json())
+        .then(async (r) => {
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.error || "Failed");
+          return d;
+        })
         .then((res) => {
           if (res.memory) {
             const tokens = store.get("pa-mem-tokens");
@@ -126,7 +213,7 @@
             loadMemories().then(() => openMemoryCard(res.memory));
           }
         })
-        .catch(() => app.toast("Could not save memory."));
+        .catch((err) => app.toast(err.message || "Could not save memory."));
     });
   }
 
@@ -146,10 +233,9 @@
 
   app.v.addHandler("canvas-click", (e) => {
     if (!memOn || !picking || !e.quick) return;
-    if (e.originalEvent?.target?.closest(".pin, .mem-pin")) return;
-    const it = app.v.world.getItemAt(0);
-    if (!it) return;
-    const pt = it.viewerElementToImageCoordinates(e.position);
+    if (e.originalEvent?.target?.closest(".pin, .mem-pin, .secret-pin")) return;
+    if (!app.v.world.getItemCount()) return;
+    const pt = app.elemToLogical(e.position);
     showPinModal(pt.x, pt.y);
   });
 

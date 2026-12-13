@@ -244,7 +244,7 @@
   nt.style.mixBlendMode = 'multiply';
   const gl = document.createElement('canvas'), gx = gl.getContext('2d');
   const al = document.createElement('canvas'), ax = al.getContext('2d');
-  const AIW = () => (v.world.getItemAt(0)?.source?.dimensions?.x || 32768);
+  const AIW = () => 32768;
   function view() {
     const b = v.viewport.getBounds(true), cw = v.container.clientWidth, ch = v.container.clientHeight;
     return { z: cw / (b.width * AIW()), x0: b.x * AIW(), y0: b.y * AIW(), cw, ch };

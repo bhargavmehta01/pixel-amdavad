@@ -174,7 +174,7 @@
   const lb = Object.assign(document.createElement('canvas'), { id: 'bus-labels' }), lbx = lb.getContext('2d');
   v.canvas.insertBefore(lb, cv.nextSibling);
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), coarse = matchMedia('(pointer: coarse)'), mobile = () => innerWidth <= 720;
-  const AIW = () => v.world.getItemAt(0)?.source?.dimensions?.x || 32768;
+  const AIW = () => 32768;
   const showing = () => { const ai = v.world.getItemAt(0); return !!ai && ai.getOpacity() > 0; };
   function view() {
     const b = v.viewport.getBounds(true), cw = v.container.clientWidth, ch = v.container.clientHeight, z = cw / (b.width * AIW());

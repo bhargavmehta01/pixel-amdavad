@@ -22,6 +22,10 @@
       flights: "Flights",
       mood: "Mood",
       eras: "Eras",
+      dice: "Surprise",
+      secrets: "Secrets",
+      postcard: "Postcard",
+      sound: "Sound",
       memories: "Memories",
       labels: "Labels",
       layer: "Blueprint",
@@ -54,6 +58,10 @@
       flights: "ફ્લાઇટ્સ",
       mood: "માહોલ",
       eras: "યુગ",
+      dice: "આશ્ચર્ય",
+      secrets: "રહસ્યો",
+      postcard: "પોસ્ટકાર્ડ",
+      sound: "અવાજ",
       memories: "યાદો",
       labels: "નામો",
       layer: "બ્લુપ્રિન્ટ",
@@ -96,6 +104,10 @@
     flights: '<svg viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>',
     mood: '<svg viewBox="0 0 24 24"><path d="M12 3l6 6-6 9-6-9z"/><path d="M12 18c0 2 1 3 3 3"/></svg>',
     eras: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    dice: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="9" cy="9" r="1.2" fill="currentColor"/><circle cx="15" cy="9" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="9" cy="15" r="1.2" fill="currentColor"/><circle cx="15" cy="15" r="1.2" fill="currentColor"/></svg>',
+    secrets: '<svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.4 6 .9-4.3 4.2 1 6-5.3-2.8-5.3 2.8 1-6-4.3-4.2 6-.9z"/></svg>',
+    postcard: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="m21 15-5-5-9 9"/></svg>',
+    sound: '<svg viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
     memories: '<svg viewBox="0 0 24 24"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 0 0-7.8 7.8l1 1L12 21l7.8-7.6 1-1a5.5 5.5 0 0 0 0-7.8z"/></svg>',
     labels: '<svg viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></svg>',
     layer: '<svg viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>',
@@ -118,6 +130,10 @@
     ["flights", "T"],
     ["mood", "G"],
     ["eras", "E"],
+    ["dice", "D"],
+    ["secrets", "H"],
+    ["postcard", "C"],
+    ["sound", "S"],
     ["memories", ""],
     ["labels", "N"],
     ["layer", "L"],
@@ -149,14 +165,16 @@
   const input = $("#q");
   input.placeholder = t("searchPh");
 
+  const LOGICAL_W = 32768;
   const v = OpenSeadragon({
     id: "map",
     showNavigationControl: false,
+    crossOriginPolicy: "Anonymous",
     gestureSettingsMouse: { clickToZoom: false, dblClickToZoom: true },
     gestureSettingsTouch: { pinchToZoom: true },
     animationTime: 0.7,
     blendTime: 0.15,
-    maxZoomPixelRatio: 8,
+    maxZoomPixelRatio: 2.5,
     minZoomImageRatio: 0.65,
     constrainDuringPan: true,
     visibilityRatio: 0.75,
@@ -167,11 +185,15 @@
         Format: "webp",
         Overlap: "0",
         TileSize: "512",
-        Size: { Width: "32768", Height: "16384" },
+        Size: { Width: "65536", Height: "32768" },
       },
     },
   });
   window.viewer = v;
+
+  const toVp = (x, y) => new OpenSeadragon.Point(x / LOGICAL_W, y / LOGICAL_W);
+  const fromVp = (pt) => ({ x: pt.x * LOGICAL_W, y: pt.y * LOGICAL_W });
+  const elemToLogical = (pos) => fromVp(v.viewport.viewerElementToViewportCoordinates(pos));
 
   let D = null;
   let S = null;
@@ -197,6 +219,7 @@
         Size: { Width: "32768", Height: "16384" },
       },
     },
+    width: 1,
     opacity: 0,
   });
 
@@ -221,9 +244,8 @@
   }
 
   function centre() {
-    const it = baseItem();
-    if (!it) return [16384, 8192, 1];
-    const pt = it.viewportToImageCoordinates(v.viewport.getCenter(true));
+    if (!baseItem()) return [16384, 8192, 1];
+    const pt = fromVp(v.viewport.getCenter(true));
     return [pt.x, pt.y, v.viewport.getZoom(true)];
   }
 
@@ -271,9 +293,8 @@
   }
 
   function flyTo(x, y, z = 4.2, instant = false) {
-    const it = baseItem();
-    if (!it) return;
-    const pt = it.imageToViewportCoordinates(x, y);
+    if (!baseItem()) return;
+    const pt = toVp(x, y);
     const W = v.container.clientWidth || innerWidth;
     const dw = innerWidth > 720 && !dock.hidden ? 370 : 0;
     const sh = !strip.hidden ? strip.offsetHeight + 12 : 0;
@@ -284,16 +305,9 @@
     v.viewport.panTo(c, instant);
   }
 
-  // Pixel art crispness: smooth when zoomed out, hard-edged pixel grid when zoomed in
-  let smoothing = null;
+  // Keep image smoothing enabled at all zoom levels for crisp architectural edges
   function updateSmooth() {
-    const it = baseItem();
-    if (!it) return;
-    const want = it.viewportToImageZoom(v.viewport.getZoom(true)) * devicePixelRatio < 0.99;
-    if (want !== smoothing) {
-      smoothing = want;
-      v.drawer.setImageSmoothingEnabled(want);
-    }
+    if (v.drawer?.setImageSmoothingEnabled) v.drawer.setImageSmoothingEnabled(true);
   }
   v.addHandler("zoom", updateSmooth);
 
@@ -338,11 +352,10 @@
     const show = new Map();
     if (labelsOn && D && D.roads && opened) {
       const z = centre()[2];
-      const it = baseItem();
       const W = innerWidth, H = innerHeight;
       D.roads.forEach((r, i) => {
         if (z < TIER_ZOOM[r[6]]) return;
-        const p = v.viewport.pixelFromPoint(it.imageToViewportCoordinates(r[2], r[3]), true);
+        const p = v.viewport.pixelFromPoint(toVp(r[2], r[3]), true);
         if (p.x < -80 || p.x > W + 80 || p.y < -30 || p.y > H + 30) return;
         const text = lang === "gu" && r[1] ? r[1] : r[0];
         const w = text.length * 7.6 + 16, h = 18;
@@ -556,7 +569,7 @@
       <div class="dock-body">
         <p><b>Pixel Amdavad</b> is an interactive isometric pixel-art map of Greater Ahmedabad, Gujarat — spanning from Motera Stadium and SVPI Airport in the north to Sarkhej Roza and Kankaria Lake in the south.</p>
         <h3>How it works</h3>
-        <p>Rendered at 32,768 × 16,384 from 303,000+ Overture Maps &amp; OpenStreetMap building footprints, 37,000+ roads, Sabarmati Riverfront embankments, live VAAH/OpenSky skies, curved Metro geometry, and official AJL BRTS &amp; AMTS GTFS schedules in UTM Zone 43N (<code>EPSG:32643</code>).</p>
+        <p>Rendered at 65,536 × 32,768 (2.0 px/m) with directional cast shadows, framed windows, rooftop Sintex tanks, solar panels, baked street vehicles &amp; market umbrellas from 303,075 Overture Maps &amp; OpenStreetMap building footprints, 37,000+ roads, Sabarmati Riverfront embankments, live VAAH/OpenSky skies, curved Metro geometry, and official AJL BRTS &amp; AMTS GTFS schedules in UTM Zone 43N (<code>EPSG:32643</code>).</p>
         <h3>Keyboard Shortcuts</h3>
         <div class="keys">
           <kbd>/</kbd><span>Search places, streets, or lat, lng</span>
@@ -565,6 +578,10 @@
           <kbd>M</kbd><span>Ahmedabad Metro (Blue &amp; Red Lines)</span>
           <kbd>B</kbd><span>BRTS Janmarg Buses</span>
           <kbd>T</kbd><span>Live &amp; Scheduled AMD Airport Flights</span>
+          <kbd>D</kbd><span>Surprise Me random spot teleport</span>
+          <kbd>H</kbd><span>10 Amdavad Secrets Scavenger Hunt</span>
+          <kbd>C</kbd><span>Save Postcard Snapshot PNG</span>
+          <kbd>S</kbd><span>Toggle Ambient Amdavad Soundscape</span>
           <kbd>G</kbd><span>Cycle Moods: Daylight / Night / Uttarayan</span>
           <kbd>E</kbd><span>1411–2026 Era Timeline</span>
           <kbd>L</kbd><span>Toggle Pixel-Art vs Blueprint layer</span>
@@ -597,10 +614,10 @@
     if (!it) return;
     const b = v.viewport.getBounds(true);
     const imgCorners = [
-      it.viewportToImageCoordinates(b.x, b.y),
-      it.viewportToImageCoordinates(b.x + b.width, b.y),
-      it.viewportToImageCoordinates(b.x + b.width, b.y + b.height),
-      it.viewportToImageCoordinates(b.x, b.y + b.height),
+      fromVp(new OpenSeadragon.Point(b.x, b.y)),
+      fromVp(new OpenSeadragon.Point(b.x + b.width, b.y)),
+      fromVp(new OpenSeadragon.Point(b.x + b.width, b.y + b.height)),
+      fromVp(new OpenSeadragon.Point(b.x, b.y + b.height)),
     ];
     const [e0, e1] = D.mini.e;
     const [n0, n1] = D.mini.n;
@@ -855,6 +872,10 @@
     else if (k === "t" || k === "T") toolEls.flights.click();
     else if (k === "g" || k === "G") toolEls.mood.click();
     else if (k === "e" || k === "E") toolEls.eras.click();
+    else if (k === "d" || k === "D") toolEls.dice?.click();
+    else if (k === "h" || k === "H") toolEls.secrets?.click();
+    else if (k === "c" || k === "C") toolEls.postcard?.click();
+    else if (k === "s" || k === "S") toolEls.sound?.click();
     else if (k === "n" || k === "N") toolEls.labels.click();
     else if (k === "l" || k === "L") toolEls.layer.click();
     else if (k === "f" || k === "F") toolEls.full.click();
@@ -878,7 +899,7 @@
       el.className = "pin";
       el.title = pname(p);
       el.innerHTML = `<span class="b"><span>${p.n}</span><em class="nm">${esc(pname(p))}</em></span><i></i>`;
-      v.addOverlay({ element: el, location: it.imageToViewportCoordinates(p.x, p.y), placement: OpenSeadragon.Placement.BOTTOM });
+      v.addOverlay({ element: el, location: toVp(p.x, p.y), placement: OpenSeadragon.Placement.BOTTOM });
       new OpenSeadragon.MouseTracker({ element: el, clickHandler: () => openPlace(p) });
       p.pin = el;
     }
@@ -954,10 +975,8 @@
     icon: (k) => ICONS[k] || "",
     places: () => (D ? D.places : []),
     fly: (x, y, zPxPerArtPx) => {
-      const it = baseItem();
-      const aw = it?.source?.dimensions?.x || 32768;
       const cw = v.container.clientWidth || innerWidth;
-      flyTo(x, y, zPxPerArtPx * aw / cw);
+      flyTo(x, y, zPxPerArtPx * LOGICAL_W / cw);
     },
     flying: () => !!flight,
   };
@@ -981,6 +1000,10 @@
     isOpenNow,
     esc,
     ICONS,
+    LOGICAL_W,
+    toVp,
+    fromVp,
+    elemToLogical,
     setEpochFilter(epochId) {
       activeEpoch = epochId;
       const pill = $("#era-pill");
