@@ -22,48 +22,16 @@
   let riverChannels = null;
   let trafficRoutes = null;
 
-  function buildPaths() {
-    if (loopTrain || !app.data?.geo) return;
-    // 1. Kankaria Lake perimeter ring around center (72.6012, 23.0063)
-    const klon = 72.6012, klat = 23.0063;
-    const ptsT = [];
-    for (let i = 0; i <= 36; i++) {
-      const a = (i / 36) * Math.PI * 2;
-      const lon = klon + 0.00335 * Math.cos(a);
-      const lat = klat + 0.00310 * Math.sin(a);
-      ptsT.push(app.ll2px(lon, lat));
-    }
-    loopTrain = measurePoly(ptsT, true);
-
-    // 2. Sabarmati River channel segments (Subhash Bridge -> Ellis Bridge -> Atal Bridge -> Sardar Bridge)
-    const rPts = [
-      [72.5812, 23.0635],
-      [72.5784, 23.0510],
-      [72.5758, 23.0385],
-      [72.5748, 23.0272],
-      [72.5754, 23.0195],
-      [72.5751, 23.0128],
-      [72.5742, 23.0020],
-    ].map(([lo, la]) => app.ll2px(lo, la));
-    riverChannels = measurePoly(rPts, false);
-
-    // 3. Key arterial traffic corridors for moving auto-rickshaws & cars
-    const corridors = [
-      // Ashram Road (Paldi -> Income Tax -> Wadaj)
-      [[72.5675, 23.0085], [72.5698, 23.0218], [72.5702, 23.0345], [72.5696, 23.0468], [72.5720, 23.0595]],
-      // Sabarmati Riverfront West Drive
-      [[72.5718, 23.0018], [72.5731, 23.0148], [72.5735, 23.0275], [72.5744, 23.0410], [72.5772, 23.0560]],
-      // Sabarmati Riverfront East Drive
-      [[72.5762, 23.0025], [72.5771, 23.0155], [72.5768, 23.0285], [72.5782, 23.0430], [72.5808, 23.0565]],
-      // C.G. Road (Panchvati -> Navrangpura -> Stadium Cross Rd)
-      [[72.5558, 23.0245], [72.5596, 23.0315], [72.5624, 23.0382], [72.5665, 23.0438]],
-      // Relief Road / Bhadra -> Kalupur Railway Station
-      [[72.5805, 23.0262], [72.5875, 23.0268], [72.5945, 23.0276], [72.6005, 23.0278]],
-      // S.G. Highway (Pakwan -> Thaltej -> Sola)
-      [[72.5078, 23.0210], [72.5092, 23.0380], [72.5112, 23.0550], [72.5150, 23.0715]],
-    ];
-    trafficRoutes = corridors.map((c) => measurePoly(c.map(([lo, la]) => app.ll2px(lo, la)), false));
+  // Keep animated routes on the same projected geometry as the artwork.
+  function pairs(flat) {
+    return Array.from({length:flat.length/2},(_,i)=>[flat[2*i],flat[2*i+1]]);
   }
+  fetch("/movement.json").then(r=>r.json()).then(({train,river,traffic})=>{
+    loopTrain = measurePoly(pairs(train),true);
+    riverChannels = measurePoly(pairs(river),false);
+    trafficRoutes = traffic.map(path=>measurePoly(pairs(path),false));
+    wake();
+  }).catch(()=>{});
 
   function measurePoly(pts, closed) {
     const segs = [];
@@ -90,8 +58,8 @@
   }
 
   // Deterministic fleet of 44 moving street vehicles (autos, cars, AMTS)
-  const fleet = Array.from({ length: 44 }, (_, i) => ({
-    routeIdx: i % 6,
+  const fleet = Array.from({ length: 280 }, (_, i) => ({
+    routeIdx: i,
     dir: i % 2 === 0 ? 1 : -1,
     offset: (i * 0.137) % 1,
     speed: 22 + (i % 5) * 6,
@@ -122,7 +90,6 @@
       ctx.clearRect(0, 0, cv.width, cv.height);
       return;
     }
-    buildPaths();
     if (!loopTrain) return;
 
     const dpr = Math.min(devicePixelRatio || 1, 2);
@@ -151,7 +118,7 @@
       const trainBase = t * 24;
       const coachCols = ["#d94a38", "#f4a261", "#2a9d8f", "#3a86ff"];
       for (let c = 3; c >= 0; c--) {
-        const pt = samplePoly(loopTrain, trainBase - c * (12 / Math.max(0.25, Math.min(1, s * 2)) * 0.45));
+        const pt = samplePoly(loopTrain, trainBase - c * (Math.max(6, Math.min(16, 11 * Math.sqrt(s))) + 1) / s);
         const [sx, sy] = toScr(pt.x, pt.y);
         if (sx < -40 || sx > V.cw + 40 || sy < -40 || sy > V.ch + 40) continue;
         ctx.save();
@@ -228,11 +195,11 @@
     // 3. Moving Ahmedabad Auto-Rickshaws & Avenue Traffic (visible on zoom-in)
     if (V.z >= 0.34 && trafficRoutes) {
       for (const vh of fleet) {
-        const route = trafficRoutes[vh.routeIdx];
+        const route = trafficRoutes[(vh.routeIdx*37)%trafficRoutes.length];
         if (!route) continue;
         const prog = ((vh.offset * route.total + vh.dir * t * vh.speed) % route.total + route.total) % route.total;
         const pt = samplePoly(route, prog);
-        const laneOff = vh.dir * 3.5;
+        const laneOff = vh.dir * 1.4;
         const px = pt.x - Math.sin(pt.angle) * laneOff;
         const py = pt.y + Math.cos(pt.angle) * laneOff;
         const [sx, sy] = toScr(px, py);

@@ -66,7 +66,7 @@ def build_viewer_data(meta: dict) -> dict:
     places_out = []
     for idx, p in enumerate(PLACES, start=1):
         px, py = ll_to_px(meta, p["lng"], p["lat"])
-        img_name = p.get("hero") or f"{p['slug']}.webp"
+        img_name = f"{p['slug']}.webp"
         places_out.append(
             {
                 "n": idx,
@@ -88,7 +88,7 @@ def build_viewer_data(meta: dict) -> dict:
                 "highlight": p["highlight"],
                 "blurb": p["blurb"],
                 "blurbGu": p["blurbGu"],
-                "img": f"/places/{img_name}",
+                "img": f"/overview/places/{img_name}",
             }
         )
 

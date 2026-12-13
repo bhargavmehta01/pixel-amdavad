@@ -16,7 +16,7 @@
     en: { auto: "Auto Live Sky", day: "Daylight", night: "Amdavad Night", uttarayan: "Uttarayan Kites" },
     gu: { auto: "ઓટો લાઇવ આકાશ", day: "દિવસ", night: "અમદાવાદ રાત્રિ", uttarayan: "ઉત્તરાયણ પતંગ" },
   };
-  let mood = "auto";
+  let mood = new URLSearchParams(location.search).get("light") || "day";
   let raf = 0;
 
   // Seeded Uttarayan patang kites across the 32K Walled City & Riverfront
@@ -66,14 +66,17 @@
       raf = 0;
       return;
     }
-    const t = nowMs / 1000;
+    const t = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : nowMs / 1000;
     const zoom = app.v.viewport.getZoom(true);
 
     if (mood === "uttarayan") {
       for (const k of kites) {
         const kx = k.x + Math.sin(t * 0.7 + k.phase) * 90 + ((t * k.vx) % 1800) - 900;
         const ky = k.y + Math.cos(t * 0.9 + k.phase) * 45 + Math.sin(t * 0.35 + k.phase) * 60;
-        const p = toScreen(kx, ky);
+        // Keep a few festival kites in view when visiting other neighbourhoods.
+        const p = k.phase<6
+          ? {x:((k.x + t*k.vx*.4)%(innerWidth+80))-40,y:(k.y*1.7%innerHeight)+Math.sin(t+k.phase)*14}
+          : toScreen(kx, ky);
         if (!p || p.x < -40 || p.x > innerWidth + 40 || p.y < -40 || p.y > innerHeight + 40) continue;
 
         const tilt = Math.sin(t * 2.8 + k.phase) * 0.32;
@@ -118,7 +121,7 @@
 
   function setMood(next) {
     mood = next;
-    document.body.classList.remove("mood-night");
+    document.body.classList.toggle("dark-map", mood==="night");
     app.toolEls.mood.setAttribute("aria-pressed", String(mood !== "auto"));
     const fl = window.icFlights;
     if (fl && fl.setLightMode) {

@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Pixel Amdavad · પિક્સેલ અમદાવાદ</title>
 <meta name="description" content="Greater Amdavad (Ahmedabad) as one explorable isometric pixel-art map — from Sarkhej Roza to Motera Stadium, Walled City pols, Sabarmati Riverfront, live transit, and food trails.">
-<meta name="theme-color" content="#201a15">
+<meta name="theme-color" content="#fcf7ed">
 <link rel="canonical" href="https://amdavad.mehtaghar.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Pixel Amdavad">
 <meta property="og:title" content="Pixel Amdavad · Interactive Isometric Map of Ahmedabad">
-<meta property="og:description" content="Explore UNESCO-listed Amdavad in isometric pixel art: 65+ monuments &amp; old kitchens, Metro &amp; BRTS Janmarg, AMD skies, heritage walks &amp; Uttarayan kites.">
+<meta property="og:description" content="Explore UNESCO-listed Amdavad in a miniature isometric city: 65+ monuments &amp; old kitchens, Metro &amp; BRTS Janmarg, AMD skies, heritage walks &amp; Uttarayan kites.">
 <meta property="og:url" content="https://amdavad.mehtaghar.com/">
 <meta property="og:image" content="https://amdavad.mehtaghar.com/og.jpg">
 <meta property="og:image:width" content="1200">
@@ -22,7 +22,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Noto+Sans+Gujarati:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="preload" href="/viewer_data.json" as="fetch" crossorigin>
-<link rel="stylesheet" href="/v7/viewer.css">
+<link rel="stylesheet" href="/viewer.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js"></script>
 </head>
 <body>
@@ -30,10 +30,7 @@
 
 <header class="brand">
   <a class="logo chip" href="/" aria-label="Pixel Amdavad, reset view">
-    <svg class="jali-mark" viewBox="0 0 24 24" aria-hidden="true">
-      <path d="M4 20V11C4 6.5 7.5 4 12 4C16.5 4 20 6.5 20 11V20Z" fill="none" stroke="currentColor" stroke-width="1.6"/>
-      <path d="M12 20V9M12 15C9 14 7.5 11.5 7.5 9.5M12 15C15 14 16.5 11.5 16.5 9.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-    </svg>
+    <img class="kite" src="/favicon.svg" width="35" height="35" alt="">
     <span class="logo-en">Pixel Amdavad</span>
     <span class="logo-gu" lang="gu">અમદાવાદ</span>
   </a>
@@ -44,13 +41,18 @@
 <div class="topright">
   <form class="search chip" role="search" autocomplete="off">
     <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <input type="search" id="q" placeholder="Search places, pols, food, roads or lat, lng" aria-label="Search the map" aria-controls="results" aria-autocomplete="list">
+    <input type="search" id="q" placeholder="Search places, streets &amp; food" aria-label="Search the map" aria-controls="results" aria-autocomplete="list">
     <kbd aria-hidden="true">/</kbd>
   </form>
-  <nav class="tools chip" aria-label="Map tools"></nav>
+
   <div class="results chip" id="results" role="listbox" hidden></div>
 </div>
 
+<nav class="actions chip" aria-label="Map settings"></nav>
+<nav class="tools chip" id="toolbox" hidden aria-label="More tools"></nav>
+<nav class="explore chip" aria-label="Explore Amdavad"></nav>
+<nav class="rail chip" aria-label="View controls"></nav>
+<section id="daily" class="chip" hidden aria-live="polite"></section>
 <aside class="dock chip" aria-live="polite" hidden></aside>
 <nav class="strip chip" aria-label="Places on this map" hidden></nav>
 
@@ -61,21 +63,22 @@
 </div>
 
 <div class="credit chip">
-  © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> ·
-  Inspired by <a href="https://pixelchennai.com/" target="_blank" rel="noopener">Pixel Chennai</a> &amp; <a href="https://www.iamdavad.com/" target="_blank" rel="noopener">iAmdavad</a>
+  © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://overturemaps.org/" target="_blank" rel="noopener">Overture</a>
 </div>
 
 <div class="toast" role="status" aria-live="polite"></div>
 
-<script src="/v7/viewer.js"></script>
-<script src="/v7/moods.js" defer></script>
-<script src="/v7/trails.js" defer></script>
-<script src="/v7/metro.js" data-src="/metro_amd.json?v=1" defer></script>
-<script src="/v7/bus.js" data-src="/bus_amd.json?v=1" defer></script>
-<script src="/v7/flights.js" defer></script>
-<script src="/v7/living.js" defer></script>
-<script src="/v7/fun.js" defer></script>
-<script src="/v7/memories.js" defer></script>
-<script src="/v7/report.js" defer></script>
+<script src="/atlas.js"></script>
+<script src="/viewer.js"></script>
+<script src="/moods.js" defer></script>
+<script src="/trails.js" defer></script>
+<script src="/metro.js" data-src="/metro_amd.json?v=1" defer></script>
+<script src="/bus.js" data-src="/bus_amd.json?v=1" defer></script>
+<script src="/flights.js" defer></script>
+<script src="/living.js" defer></script>
+<script src="/explore.js" defer></script>
+<script src="/fun.js" defer></script>
+<script src="/memories.js" defer></script>
+<script src="/report.js" defer></script>
 </body>
 </html>

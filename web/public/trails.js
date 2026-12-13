@@ -89,8 +89,8 @@
     if (!activeTrail || !activeTrail.stops[idx]) return;
     tourIdx = idx;
     const st = activeTrail.stops[idx];
-    app.flyTo(st.x, st.y, 4.8);
     renderTrailDock();
+    app.flyTo(st.x, st.y, app.LOGICAL_W / (innerWidth<760?560:940));
   }
 
   function renderTrailDock() {
@@ -114,7 +114,7 @@
             </div>
           `).join("")}
         </div>
-      `);
+      `, "trails");
       document.querySelectorAll(".trail-card").forEach((el) => {
         el.addEventListener("click", () => {
           activeTrail = trailsData.find((t) => t.id === el.dataset.tid);
@@ -157,7 +157,7 @@
           }).join("")}
         </div>
       </div>
-    `);
+    `, "trails");
 
     document.getElementById("trail-back")?.addEventListener("click", () => {
       activeTrail = null;
@@ -197,5 +197,13 @@
     loadTrails().then(() => renderTrailDock());
   });
 
-  window.paTrails = { stopTour };
+  function dismiss() {
+    stopTour();
+    activeTrail=null;
+    app.toolEls.trails.setAttribute("aria-pressed","false");
+    cancelAnimationFrame(raf);raf=0;
+    ctx.clearRect(0,0,innerWidth,innerHeight);
+  }
+  window.paTrails = { stopTour, dismiss };
+  addEventListener("pa-lang-change",()=>{if(document.querySelector(".dock").dataset.mode==="trails")renderTrailDock();});
 })();

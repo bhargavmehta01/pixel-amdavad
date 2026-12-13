@@ -40,7 +40,7 @@
         </div>
       </div>
     `);
-    document.getElementById("mem-center")?.addEventListener("click", () => app.flyTo(m.x, m.y, 4.5));
+    document.getElementById("mem-center")?.addEventListener("click", () => app.flyTo(m.x, m.y, app.LOGICAL_W / 540));
     document.getElementById("mem-del")?.addEventListener("click", () => {
       fetch(`/api/memories/${encodeURIComponent(m.id)}`, {
         method: "DELETE",
@@ -67,7 +67,7 @@
     const gu = app.lang === "gu";
     const cx = group.reduce((s, m) => s + m.x, 0) / group.length;
     const cy = group.reduce((s, m) => s + m.y, 0) / group.length;
-    app.flyTo(cx, cy, Math.min(8, app.v.viewport.getZoom(true) * 2.2));
+    app.flyTo(cx, cy, Math.min(app.v.viewport.getMaxZoom(), app.v.viewport.getZoom(true) * 2.2));
     app.showDock(`
       <div class="dock-h">
         <h2>${group.length} ${gu ? "યાદો અહીં" : "Memories Here"}<span>${gu ? "વાંચવા કોઈપણ પર ક્લિક કરો" : "Click any memory to open"}</span></h2>

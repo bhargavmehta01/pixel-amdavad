@@ -14,7 +14,7 @@
 
   const I18N = {
     en: {
-      searchPh: "Search places, pols, food, roads or lat, lng",
+      searchPh: "Search places, streets & food",
       places: "Places",
       trails: "Trails",
       metro: "Metro",
@@ -50,7 +50,7 @@
       outsidePrefix: "Outside map bounds · ",
     },
     gu: {
-      searchPh: "સ્થળ, પોળ, ખાણીપીણી, રસ્તો અથવા lat, lng શોધો",
+      searchPh: "સ્થળ, પોળ કે ખાણીપીણી શોધો",
       places: "સ્થળો",
       trails: "હેરિટેજ પથ",
       metro: "મેટ્રો",
@@ -174,20 +174,15 @@
     gestureSettingsTouch: { pinchToZoom: true },
     animationTime: 0.7,
     blendTime: 0.15,
-    maxZoomPixelRatio: 2.5,
+    maxZoomPixelRatio: 0.74,
     minZoomImageRatio: 0.65,
     constrainDuringPan: true,
     visibilityRatio: 0.75,
-    tileSources: {
-      Image: {
-        xmlns: "http://schemas.microsoft.com/deepzoom/2008",
-        Url: "/tiles/amdavad_art_files/",
-        Format: "webp",
-        Overlap: "0",
-        TileSize: "512",
-        Size: { Width: "65536", Height: "32768" },
-      },
-    },
+    tileSources: atlasSource(),
+    imageLoaderLimit: 8,
+    maxImageCacheCount: 100,
+    minPixelRatio: 0.42,
+    imageSmoothingEnabled: true,
   });
   window.viewer = v;
 
@@ -284,6 +279,7 @@
       v.viewport.zoomTo(1 / w, null, true);
       v.viewport.panTo(new OpenSeadragon.Point(c0.x + u * dx, c0.y + u * dy), true);
       flight = u_t < 1 ? requestAnimationFrame(step) : 0;
+      if (!flight) writeUrl();
     };
     flight = requestAnimationFrame(step);
   }
@@ -296,13 +292,15 @@
     if (!baseItem()) return;
     const pt = toVp(x, y);
     const W = v.container.clientWidth || innerWidth;
-    const dw = innerWidth > 720 && !dock.hidden ? 370 : 0;
-    const sh = !strip.hidden ? strip.offsetHeight + 12 : 0;
-    const c = new OpenSeadragon.Point(pt.x - dw / 2 / (z * W), pt.y + sh / 2 / (z * W));
+    const dw = innerWidth > 760 && !dock.hidden ? 390 : 0;
+    const sh = innerWidth<=760 && !dock.hidden ? Math.min(dock.offsetHeight+28,innerHeight*.43) : !strip.hidden ? strip.offsetHeight + 12 : 0;
+    // Never let UI offsets fling a low-zoom mobile overview outside the city.
+    const offset = Math.min(sh/2, z*W*.065);
+    const c = new OpenSeadragon.Point(pt.x - Math.min(dw/2/(z*W),.14), pt.y + offset/(z*W));
     stopFly();
     if (!instant && !calm.matches) return glide(c, 1 / z);
-    v.viewport.zoomTo(z, null, instant);
-    v.viewport.panTo(c, instant);
+    v.viewport.zoomTo(z, null, true);
+    v.viewport.panTo(c, true);
   }
 
   // Keep image smoothing enabled at all zoom levels for crisp architectural edges
@@ -345,13 +343,21 @@
   roadLayer.className = "roads";
   $("#map").appendChild(roadLayer);
   const roadEls = new Map();
-  const TIER_ZOOM = [1.4, 2.8, 5.2];
+  const TIER_ZOOM = [0.23, 0.5, 1.1];
+  const categoryIcons = {
+    heritage:'<path d="M3 20h18M5 20V9h14v11M10 20v-4a2 2 0 014 0v4M7 9q0-4 5-6 5 2 5 6M3 9h18"/>',
+    food:'<path d="M5 9h13v5a6 6 0 01-6 6h-1a6 6 0 01-6-6zM18 10h1a3 3 0 010 6h-2M9 6V3m5 3V3"/>',
+    waterfront:'<path d="M2 10q2 2 5 0t5 0 5 0 5 0M2 15q2 2 5 0t5 0 5 0 5 0M2 20q2 2 5 0t5 0 5 0 5 0M8 6a4 4 0 018 0"/>',
+    landmarks:'<path d="M3 20h18M5 20V5l9-2v17m0-11h5v11M9 8h1m-1 4h1m-1 4h1"/>',
+    areas:'<path d="M3 12l9-8 9 8M6 10v10h12V10M10 20v-6h4v6"/>'
+  };
+  const highlights = ['atal-bridge','kankaria-lake','bhadra-fort','law-garden-khau-gali','sabarmati-ashram','jama-masjid','narendra-modi-stadium','sanskar-kendra','sarkhej-roza','iim-ahmedabad','manek-chowk','kalupur-railway-station'];
   const PRI = { heritage: 0, waterfront: 1, food: 1, landmarks: 1, areas: 2 };
 
   function drawRoads(kept) {
     const show = new Map();
     if (labelsOn && D && D.roads && opened) {
-      const z = centre()[2];
+      const z = centre()[2]*innerWidth/LOGICAL_W;
       const W = innerWidth, H = innerHeight;
       D.roads.forEach((r, i) => {
         if (z < TIER_ZOOM[r[6]]) return;
@@ -387,16 +393,31 @@
   let declT = 0;
   function declutter() {
     if (!D || !D.places[0]?.pin) return;
-    const kept = [];
-    const order = [...D.places].sort((a, b) => (b === current) - (a === current) || PRI[a.cat] - PRI[b.cat] || a.n - b.n);
+    const kept = $$(".weather,.brand,.topright,.rail,.explore,.actions,.mini,.dock,.strip,#daily").filter(el=>!el.hidden).map(el=>{
+      const r=el.getBoundingClientRect();
+      return [r.left-8,r.top-8,r.right+8,r.bottom+8];
+    });
+    const density = centre()[2]*innerWidth/LOGICAL_W;
+    const rank = p=>highlights.includes(p.slug) ? highlights.indexOf(p.slug) : 20 + PRI[p.cat];
+    const order = [...D.places].sort((a, b) => (b === current) - (a === current) || rank(a) - rank(b) || a.n - b.n);
+    for (const p of order) {
+      const lift=Math.min(innerHeight*.21, density * p.clearance);
+      p.pin.style.setProperty("--lift",lift.toFixed(1)+"px");
+    }
     for (const p of order) {
       const matchEpoch = activeEpoch === "all" || p.epoch === activeEpoch;
       const matchCat = activeCat === "all" || p.cat === activeCat;
       p.pin.classList.toggle("dim", !(matchEpoch && matchCat));
+
       const r = p.pin.getBoundingClientRect();
-      const box = [r.left - 3, r.top - 3, r.right + 3, r.bottom + 3];
-      const hit = p !== current && kept.some((k) => box[0] < k[2] && box[2] > k[0] && box[1] < k[3] && box[3] > k[1]);
+      const gap = density < .25 ? 18 : 8;
+      const box = [r.left - gap, r.top - gap, r.right + gap, r.bottom + 6 + Math.min(innerHeight*.21,density*p.clearance)];
+      const hit = p !== current && (!labelsOn || !matchCat || !matchEpoch ||
+        (density < .18 && !highlights.includes(p.slug) && activeCat==="all" && activeEpoch==="all") ||
+        r.left<4 || r.right>innerWidth-4 || r.top<5 || r.bottom>innerHeight-4 || kept.some((k) => box[0] < k[2] && box[2] > k[0] && box[1] < k[3] && box[3] > k[1]));
       p.pin.classList.toggle("hide", hit);
+      const tab=hit||!labelsOn?-1:0;
+      if(p.pin.tabIndex!==tab)p.pin.tabIndex=tab;
       if (!hit) kept.push(box);
     }
     drawRoads(kept);
@@ -409,7 +430,7 @@
 
   // URL Sync
   function writeUrl() {
-    if (!D || !opened) return;
+    if (!D || !opened || flight) return;
     const [x, y, z] = centre();
     const [lon, lat] = px2ll(x, y);
     const next = current ? `#${current.slug}` : `?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}&zoom=${z.toFixed(2)}`;
@@ -419,6 +440,11 @@
 
   // Dock helpers
   function showDock(html, mode) {
+    if (mode!=="trails") window.paTrails?.dismiss();
+    if (mode!=="place" && current) {
+      current.pin?.classList.remove("on");
+      current=null;
+    }
     const was = !dock.hidden;
     dock.innerHTML = html;
     if (mode) dock.dataset.mode = mode;
@@ -432,11 +458,14 @@
   }
 
   function closeDock() {
+    current?.pin?.classList.remove("on");
+    current = null;
     dock.hidden = true;
     dock.style.display = "none";
     delete dock.dataset.mode;
     document.body.classList.remove("dock-open");
-    if (window.paTrails) window.paTrails.stopTour?.();
+    window.paTrails?.dismiss();
+    window.dispatchEvent(new CustomEvent("pa-close"));
     writeUrl();
   }
   dock.addEventListener("click", (e) => {
@@ -490,8 +519,8 @@
     strip.hidden = true;
     document.body.classList.remove("strip-open");
     toolEls.places.setAttribute("aria-pressed", "false");
-    if (current && current.pin) current.pin.classList.remove("on");
-    current = null;
+    activeCat = "all";
+    declutter();
     writeUrl();
   }
 
@@ -533,7 +562,9 @@
       $$(".pc", strip).forEach((el) => el.setAttribute("aria-current", +el.dataset.n === p.n ? "true" : "false"));
     }
     const open = isOpenNow(p);
-    const z = zOverride || Math.max(3.2, (p.zoom || 1) * 4.8);
+    const extent = {"atal-bridge": 640, "kankaria-lake": 1450, "narendra-modi-stadium": 670, "svpi-airport": 3000};
+    const room = innerWidth>760 ? innerWidth-410 : innerWidth;
+    const z = zOverride || LOGICAL_W * room / innerWidth / (extent[p.slug] || (p.cat==="areas" ? 1400 : 390));
     showDock(`
       <div class="dock-h">
         <h2>${esc(pname(p))}<span>${esc(pother(p))} · ${esc(p.area)}</span></h2>
@@ -552,7 +583,7 @@
           <button type="button" class="btn" id="dock-share">${t("share")}</button>
         </div>
       </div>
-    `);
+    `, "place");
     $("#dock-center")?.addEventListener("click", () => flyTo(p.x, p.y, z));
     $("#dock-share")?.addEventListener("click", shareCurrent);
     flyTo(p.x, p.y, z, instant);
@@ -569,7 +600,8 @@
       <div class="dock-body">
         <p><b>Pixel Amdavad</b> is an interactive isometric pixel-art map of Greater Ahmedabad, Gujarat — spanning from Motera Stadium and SVPI Airport in the north to Sarkhej Roza and Kankaria Lake in the south.</p>
         <h3>How it works</h3>
-        <p>Rendered at 65,536 × 32,768 (2.0 px/m) with directional cast shadows, framed windows, rooftop Sintex tanks, solar panels, baked street vehicles &amp; market umbrellas from 303,075 Overture Maps &amp; OpenStreetMap building footprints, 37,000+ roads, Sabarmati Riverfront embankments, live VAAH/OpenSky skies, curved Metro geometry, and official AJL BRTS &amp; AMTS GTFS schedules in UTM Zone 43N (<code>EPSG:32643</code>).</p>
+        <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 303,075 building footprints from OpenStreetMap and Overture. Heights, colours and architectural details are illustrative. The moving street traffic and riverboats are simulated.</p>
+        <p>Find the hidden patang in Daily Kite. Everyone gets the same clue each day at midnight in Ahmedabad.</p>
         <h3>Keyboard Shortcuts</h3>
         <div class="keys">
           <kbd>/</kbd><span>Search places, streets, or lat, lng</span>
@@ -659,9 +691,22 @@
     return String(s || "").toLowerCase().normalize("NFKD");
   }
 
+  // Allow one insertion, deletion, substitution or adjacent transposition.
+  function closeWord(a,b) {
+    if(a===b)return true;
+    if(a.length<4 || Math.abs(a.length-b.length)>1)return false;
+    if(a.length>b.length)[a,b]=[b,a];
+    let i=0;
+    while(i<a.length && a[i]===b[i])i++;
+    if(a.length!==b.length)return a.slice(i)===b.slice(i+1);
+    return a.slice(i+1)===b.slice(i+1) ||
+      (a[i]===b[i+1] && a[i+1]===b[i] && a.slice(i+2)===b.slice(i+2));
+  }
+  const words = s=>norm(s).replace(/darwaza/g,"darwaja").replace(/masjeed/g,"masjid").split(/[^\p{L}\p{M}\d]+/u).filter(Boolean);
   function runSearch(qStr) {
     const q = qStr.trim();
-    if (!q) {
+    if (!q || !D) {
+      hits = [];
       results.hidden = true;
       return;
     }
@@ -669,6 +714,8 @@
     if (coordMatch) {
       const a = parseFloat(coordMatch[1]), b = parseFloat(coordMatch[2]);
       const [lat, lng] = a < 40 ? [a, b] : [b, a];
+      const [west,south,east,north]=D.geo.bbox;
+      if(lng<west||lng>east||lat<south||lat>north){hits=[];renderResults();return;}
       const [x, y] = ll2px(lng, lat);
       hits = [{ kind: "coord", label: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, sub: "Coordinates", x, y }];
       sel = 0;
@@ -708,7 +755,20 @@
         }
       }
     }
-    hits = out.slice(0, 14);
+    const terms=words(q);
+    if(terms.length && terms.some(w=>w.length>=4)) {
+      const match=name=>{const tokens=words(name);return terms.every(a=>tokens.some(b=>closeWord(a,b)));};
+      for(const p of D.places){
+        if((match(p.name)||match(p.gu)) && !out.some(h=>h.place===p))
+          out.push({kind:"place",label:pname(p),sub:pother(p)||p.area,place:p});
+      }
+      if(!out.length && S)for(const a of [...S.areas,...S.streets,...S.pois]){
+        if(match(a[0])||match(a[1]))out.push({kind:"poi",label:lang==="gu"&&a[1]?a[1]:a[0],sub:a[5]||a[2],x:a[3],y:a[4]});
+        if(out.length>=14)break;
+      }
+    }
+    const score=h=>[h.label,h.sub].some(s=>norm(s)===nq)?0:norm(h.label).startsWith(nq)?1:h.place?2:3;
+    hits = out.sort((a,b)=>score(a)-score(b)).slice(0, 14);
     sel = 0;
     renderResults();
   }
@@ -731,6 +791,8 @@
     if (!h) return;
     results.hidden = true;
     input.blur();
+    input.value="";
+    hits=[];
     if (h.kind === "outside") {
       toast(`${h.label} — ${h.sub}`, 4000);
       return;
@@ -739,7 +801,8 @@
       openPlace(h.place);
       return;
     }
-    flyTo(h.x, h.y, 4.8);
+    closeDock();
+    flyTo(h.x, h.y, LOGICAL_W / (h.kind==="area" ? 1800 : 520));
     toast(h.label);
   }
 
@@ -778,6 +841,7 @@
   // Layer & Labels & Language
   function setLayer(painted) {
     aiOn = painted;
+    document.body.classList.toggle("blueprint",!painted);
     const p = planItem();
     const b = baseItem();
     if (p && b) {
@@ -811,10 +875,11 @@
         if (p.pin) {
           $(".nm", p.pin).textContent = pname(p);
           p.pin.title = pname(p);
+          p.pin.setAttribute("aria-label",pname(p));
         }
       });
       if (!strip.hidden) renderStrip();
-      if (current && !dock.hidden) openPlace(current, true);
+      if (current && dock.dataset.mode==="place") openPlace(current, true);
       drawPresence();
       declutter();
     }
@@ -846,19 +911,14 @@
   });
 
   v.addHandler("canvas-click", (e) => {
-    if (e.originalEvent?.target?.closest(".pin, .mem-pin")) return;
+    if (e.originalEvent?.target?.closest(".pin, .mem-pin, .secret-pin, .patang")) return;
     if (window.paReport?.active || window.paMemories?.picking) return;
     if (window.icFlights?.click?.(e.position)) return;
     if (window.icMetro?.click?.(e.position)) return;
     if (window.icBus?.click?.(e.position)) return;
     if (!e.quick) return;
     if (dismissed) { dismissed = false; return; }
-    const on = !document.body.classList.contains("focus");
-    document.body.classList.toggle("focus", on);
-    if (on && !store.get("pa-focus-tip")) {
-      store.set("pa-focus-tip", "1");
-      toast(t("focusHint"), 3000);
-    }
+    document.body.classList.remove("focus");
   });
 
   addEventListener("keydown", (e) => {
@@ -893,37 +953,39 @@
   // Boot once OpenSeadragon opens & viewer_data.json loads
   function ready() {
     if (!D || !opened) return;
-    const it = baseItem();
     for (const p of D.places) {
       const el = document.createElement("div");
-      el.className = "pin";
+      el.className = "pin " + p.cat;
       el.title = pname(p);
-      el.innerHTML = `<span class="b"><span>${p.n}</span><em class="nm">${esc(pname(p))}</em></span><i></i>`;
+      el.setAttribute("role","button");el.setAttribute("aria-label",pname(p));
+      el.addEventListener("keydown",e=>{
+        if(e.key==="Enter"||e.key===" "){e.preventDefault();e.stopPropagation();openPlace(p);}
+      });
+      el.innerHTML = `<span class="b"><svg viewBox="0 0 24 24">${categoryIcons[p.cat]}</svg><em class="nm">${esc(pname(p))}</em></span><i></i>`;
       v.addOverlay({ element: el, location: toVp(p.x, p.y), placement: OpenSeadragon.Placement.BOTTOM });
       new OpenSeadragon.MouseTracker({ element: el, clickHandler: () => openPlace(p) });
+      p.clearance=({"nid-paldi":55,"atal-bridge":82,"bhadra-fort":54,"teen-darwaja":37,"sidi-saiyyed-mosque":38,"jama-masjid":76,"narendra-modi-stadium":112,"kankaria-lake":44})[p.slug]||12;
       p.pin = el;
     }
 
     setLabels(labelsOn);
     initMini();
 
-    const hash = decodeURIComponent(location.hash.slice(1));
+    const hash = location.hash.slice(1);
     const lat = parseFloat(urlQ.get("lat"));
     const lng = parseFloat(urlQ.get("lng"));
     const z = parseFloat(urlQ.get("zoom"));
     const hit = hash && D.places.find((p) => p.slug === hash || p.slug.startsWith(hash));
 
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    const [west,south,east,north]=D.geo.bbox;
+    if (lat>=south && lat<=north && lng>=west && lng<=east) {
       const [x, y] = ll2px(lng, lat);
-      flyTo(x, y, Number.isFinite(z) ? z : 3.5, true);
+      flyTo(x, y, Number.isFinite(z) && z>0 ? Math.max(v.viewport.getMinZoom(), Math.min(z,v.viewport.getMaxZoom())) : 3.5, true);
     } else if (hit) {
       openPlace(hit, true);
     } else {
-      // Land on an iconic Amdavad focal point
-      const featured = ["atal-bridge", "sidi-saiyyed-mosque", "bhadra-fort", "kankaria-lake", "sabarmati-ashram"];
-      const pick = D.places.find((p) => p.slug === featured[Math.floor(Math.random() * featured.length)]) || D.places[0];
-      showPlaces();
-      flyTo(pick.x, pick.y, 2.8, true);
+      const pick = D.places.find(p=>p.slug==="atal-bridge");
+      flyTo(pick.x,pick.y, LOGICAL_W / (innerWidth<720?820:1670), true);
     }
     declutter();
     updateMini();
@@ -989,6 +1051,7 @@
     get lang() { return lang; },
     get current() { return current; },
     flyTo,
+    declutter,
     openPlace,
     showDock,
     closeDock,

@@ -46,7 +46,7 @@
   const sim = { t: 0, speed: 1, wall: null };
   let ST = null, stAsked = false, ltAsked = false, shown = false;
   let D = null, LT = null, last = 0, NOW = 0;
-  let MODE = new URLSearchParams(location.search).get('light') || 'auto';
+  let MODE = new URLSearchParams(location.search).get('light') || 'day';
   let WX = null, WXQ = new URLSearchParams(location.search).get('wx') || 'real';
   const AIR = { rain: 0, mist: 0, cloud: 0, storm: 0, dx: 0, dy: 0, at: 0, on: 0 };
   const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -355,19 +355,20 @@
   const O = [], P = {};
   function draw() {
     if (!v.world.getItemCount()) return;
-    const V = view(), dpr = Math.min(devicePixelRatio || 1, 2), q = Math.min(dpr, 1 / V.z), snap = q < dpr, s = V.z * q;
+    const V = view(), dpr = Math.min(devicePixelRatio || 1, 2), q = dpr, snap = false, s = V.z * q;
     const ox = snap ? Math.floor(V.x0) : V.x0, oy = snap ? Math.floor(V.y0) : V.y0, cols = Math.ceil(V.cw * q) + 1, rows = Math.ceil(V.ch * q) + 1;
     if (cv.width !== cols || cv.height !== rows) for (const c of [cv, gl, al, nt, tp]) { c.width = cols; c.height = rows; c.style.width = cols / q + 'px'; c.style.height = rows / q + 'px'; }
     const shift = `translate(${((ox - V.x0) * V.z).toFixed(3)}px, ${((oy - V.y0) * V.z).toFixed(3)}px)`;
-    for (const c of [cv, nt, tp]) { c.style.imageRendering = snap ? 'pixelated' : 'auto'; if (c.style.transform !== shift) c.style.transform = shift; }
+    for (const c of [cv, nt, tp]) { c.style.imageRendering = 'auto'; if (c.style.transform !== shift) c.style.transform = shift; }
     ctx.clearRect(0, 0, cols, rows); gx.clearRect(0, 0, cols, rows); tx.clearRect(0, 0, cols, rows);
     const ts = on && D ? D.t0 + sim.t : serverNow();
     const sky = light(ts), N = sky.n, wx = weather(ts), dw = AIR.on ? Math.max(0, Math.min(0.1, NOW / 1000 - AIR.at)) : 0; AIR.at = NOW / 1000;
-    if (wx) {
+    if (wx && MODE === "auto") {
       for (const k of ['rain', 'mist', 'cloud', 'storm']) { const to = k === 'cloud' ? wx.cover : wx[k]; AIR[k] = AIR.on ? AIR[k] + (to - AIR[k]) * Math.min(1, dw * 1.2) : to; }
       if (wx.from != null) AIR.from = wx.from; AIR.on = 1;
       const sp = STILL ? 0 : Math.max(3, wx.kt * 0.514 * 2) * Math.min(sim.speed, 3) * dw, a = rad(AIR.from == null ? 40 : AIR.from); AIR.dx -= Math.sin(a) * sp; AIR.dy -= Math.cos(a) * sp;
     }
+    if (MODE !== "auto") Object.assign(AIR,{rain:0,mist:0,cloud:0,storm:0,on:0});
     const bolt = AIR.storm > 0.5 && !STILL ? flash(NOW / 1000) : 0;
     const S = { ox, oy, s, q: snap ? 1 : q, n: N, halo: 1 + 0.8 * AIR.mist + 0.3 * AIR.rain }, m = 1800, xa = V.x0 - m, xb = V.x0 + V.cw / V.z + m, ya = V.y0 - m, yb = V.y0 + V.ch / V.z + 3000;
     let k = 0;
@@ -512,7 +513,7 @@
   const svg = (k, css, px = 15) => `<svg viewBox="0 0 24 24" width="${px}" height="${px}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none;${css || ''}">${ICON[k]}</svg>`;
   const PILL = 'display:flex;align-items:center;gap:6px;min-height:26px;box-sizing:border-box;border-radius:13px;font:500 12px/1.5 var(--f-text, system-ui, sans-serif);color:var(--cream-2);font-variant-numeric:tabular-nums;';
   const air = document.createElement('div'), more = document.createElement('div');
-  air.className = more.className = 'chip';
+  air.className = 'chip weather'; more.className = 'chip forecast';
   air.style.cssText = PILL + 'padding:0 11px 0 8px;white-space:nowrap;cursor:pointer';
   more.style.cssText = PILL + 'padding:4px 11px;max-width:min(440px, calc(100vw - 22px));display:none';
   air.setAttribute('role', 'button'); air.tabIndex = 0; air.setAttribute('aria-expanded', 'false');
@@ -676,6 +677,7 @@
     clearTimeout(timer);
     const sent = Date.now() / 1000, planes = on, n = ++asks;
     fetch(planes ? SRC : SRC + '?sky=1', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status)))).then(({ served, answer: a }) => {
+      if (!a || !Number.isFinite(served)) throw Error("Missing sky data");
       off = served - (sent + Date.now() / 1000) / 2;
       if (a.wx && a.wx.length) WX = { obs: a.wx };
       if (n !== asks) return;

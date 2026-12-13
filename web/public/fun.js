@@ -29,7 +29,7 @@
     },
     {
       id: "manek-chowk",
-      lng: 72.5835, lat: 23.0265,
+      lng: 72.588952, lat: 23.02318,
       en: "Manek Chowk After Midnight",
       gu: "માણેક ચોક — અડધી રાતનો ખાણીપીણીનો દરબાર",
       clueEn: "Silver & gold bazaar by day; sizzling Gwalior dosa & pav bhaji after 10 PM.",
@@ -39,7 +39,7 @@
     },
     {
       id: "teen-darwaja",
-      lng: 72.5837, lat: 23.0249,
+      lng: 72.584555, lat: 23.024349,
       en: "The Eternal Diya of Teen Darwaja",
       gu: "ત્રણ દરવાજા — ૬૦૦ વર્ષથી અખંડ દીવો",
       clueEn: "Three sandstone arches where an oil lamp never goes out.",
@@ -49,7 +49,7 @@
     },
     {
       id: "sidi-saiyyed",
-      lng: 72.5806, lat: 23.0268,
+      lng: 72.58101, lat: 23.02702,
       en: "Tree of Life Stone Jali (1573)",
       gu: "સીદી સૈયદની જાળી — અમદાવાદનું પ્રતીક",
       clueEn: "Intricate carved yellow-sandstone palm lattice facing Lal Darwaja.",
@@ -109,7 +109,7 @@
     },
     {
       id: "atal-cruise",
-      lng: 72.5752, lat: 23.0155,
+      lng: 72.57556, lat: 23.0164,
       en: "Atal Bridge & Akshar River Cruise",
       gu: "અટલ બ્રિજ અને અક્ષર રિવર ક્રૂઝ",
       clueEn: "The kite-colored pedestrian span over the blue Sabarmati water.",
@@ -152,7 +152,7 @@
       playChime();
     }
     const [sx, sy] = app.ll2px(sec.lng, sec.lat);
-    app.flyTo(sx, sy, 4.8);
+    app.flyTo(sx, sy, app.LOGICAL_W / 720);
     if (wasNew && foundIds.length === SECRETS.length) {
       app.toast(gu ? "અભિનંદન! તમે બધા ૧૦ અમદાવાદ રહસ્યો શોધી લીધા — પક્કા અમદાવાદી!" : "10/10 Secrets Discovered — Pakka Amdavadi!", 4200);
     } else if (wasNew) {
@@ -221,6 +221,11 @@
     renderSecretsDock();
   }
 
+  addEventListener("pa-close",()=>{
+    secretsOn=false;
+    app.toolEls.secrets.setAttribute("aria-pressed","false");
+    clearSecretPins();
+  });
   app.toolEls.secrets?.addEventListener("click", toggleSecrets);
   window.addEventListener("pa-ready", () => {
     updateSecretBadge();
@@ -253,7 +258,7 @@
     } else {
       lastSurprise = pick.s.id;
       const [sx, sy] = app.ll2px(pick.s.lng, pick.s.lat);
-      app.flyTo(sx, sy, 4.6);
+      app.flyTo(sx, sy, app.LOGICAL_W / 720);
       app.toast(`${app.lang === "gu" ? "રહસ્યમય સ્થળ" : "Hidden Gem"}: ${app.lang === "gu" ? pick.s.gu : pick.s.en}`);
     }
   }

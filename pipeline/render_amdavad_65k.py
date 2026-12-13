@@ -970,20 +970,14 @@ def bin_index(bb: tuple[float, float, float, float], category: str, idx: int):
             G_BINS.setdefault((cx, cy), {}).setdefault(category, []).append(idx)
 
 
-def main():
+def prepare_scene():
     global G_META, G_WC_PX, G_LANDUSE, G_WATER, G_ROADS, G_RAILS, G_BUILDINGS, G_TREES, G_VEHICLES, G_LAMPS, G_UMBRELLAS
     cv2.setNumThreads(1)
-    t0 = time.time()
     meta = compute_meta(width=W_65K, height=H_65K, scale=SCALE_65K, height_scale=HS_65K)
     G_META = meta
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     QA_DIR.mkdir(parents=True, exist_ok=True)
     save_meta(meta, OUT_DIR / "meta_65k.json")
-
-    art_dir = TILES_DIR / "amdavad_art_files"
-    if art_dir.exists():
-        shutil.rmtree(art_dir)
-    art_dir.mkdir(parents=True, exist_ok=True)
 
     wc_e, wc_n = project_ring_en(WALLED_CITY_LONLAT)
     wc_x, wc_y = en_to_px(meta, wc_e, wc_n, 0.0)
@@ -1081,6 +1075,16 @@ def main():
     G_UMBRELLAS = umbrellas
     for i, um in enumerate(G_UMBRELLAS):
         bin_index((um[1] - 16, um[2] - 16, um[1] + 16, um[2] + 16), "umbrellas", i)
+
+
+
+def main():
+    t0 = time.time()
+    prepare_scene()
+    art_dir = TILES_DIR / "amdavad_art_files"
+    if art_dir.exists():
+        shutil.rmtree(art_dir)
+    art_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Rendering {NCOLS * NROWS} chunks (65536x32768 @ 2.0 px/m) across 8 threads...")
     half_art = np.zeros((H_65K // 2, W_65K // 2, 3), dtype=np.uint8)
@@ -1203,7 +1207,7 @@ def generate_street_life_data(meta, landuse_for_trees, roads_for_life, water_pol
             continue
         min_e, min_n, max_e, max_n = poly_en.bounds
         area_m2 = poly_en.area
-        target = min(140, max(4, int(area_m2 / (180.0 if kind in {"wood", "forest"} else 360.0))))
+        target = min(380, max(4, int(area_m2 / (110.0 if kind in {"wood", "forest"} else 215.0))))
         placed = 0
         for _ in range(target * 3):
             if placed >= target:
@@ -1220,7 +1224,7 @@ def generate_street_life_data(meta, landuse_for_trees, roads_for_life, water_pol
             placed += 1
 
     for hw, pts_en, _, is_bridge, _, _ in roads_for_life:
-        if is_bridge or hw not in {"motorway", "trunk", "primary", "secondary"}:
+        if is_bridge or hw not in {"motorway", "trunk", "primary", "secondary", "residential", "tertiary"}:
             continue
         w_m = ROAD_W.get(hw, 8.0)
         for i in range(len(pts_en) - 1):
