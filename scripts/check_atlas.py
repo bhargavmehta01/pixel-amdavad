@@ -29,6 +29,9 @@ def check_data():
                 for file in [path,plan]:
                     with Image.open(file) as im: im.load()
     footprints=set()
+    sources=[0,0,0,0]
+    tagged_floors=0
+    common_height=0
     # Assert exact equality with rendered roads, not proximity to an
     # unrelated street. Check all directions, including bridge elevations.
     data=json.loads((PUBLIC/'corridors.json').read_text())
@@ -87,12 +90,28 @@ def check_data():
                 if o[1]=='b':populated.add((i,j))
                 if o[1]=='b':
                     assert len(o[6])>=8 and len(o[6])%2==0 and o[3]>0
-                    footprints.add((o[0],o[2]))
+                    k=o[0],o[2]
+                    if k not in footprints:
+                        source=(o[5]>>6)&3
+                        floors=o[5]>>8
+                        sources[source]+=1
+                        if floors:
+                            assert 1<=floors<=45 and source in (2,3), k
+                            tagged_floors+=1
+                        if source==2:
+                            assert floors and abs(o[3]/2.7 - (3.3*floors+1.2))<=1.66,k
+                        if source==1 and round(o[3]/2.7,1)==7.8:
+                            common_height+=1
+                    footprints.add(k)
     assert not named,(len(named),list(named)[:2])
     print(f'Checked {street_count} distinct named road edges and {len(on_road)} street search points')
     assert not tracks,len(tracks)
     assert not required,(len(required),list(required)[:2])
     assert len(footprints)>800000
+    assert sources[1]>620000 and tagged_floors>25000, (sources,tagged_floors)
+    # A coarse citywide calibration previously mapped over 390k buildings to 7.8 m.
+    assert common_height<sources[1]//4, common_height
+    print("Height sources (fallback, satellite, floors, height)",sources,"mapped storeys",tagged_floors)
     for x,y in [(-5,21),(17,-4),(68,17),(44,36)]:
         assert any((i,j) in populated for i in range(x-5,x+6) for j in range(y-5,y+6)),(x,y)
     print(f'Checked {count} distinct bus route edges on actual roads')

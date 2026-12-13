@@ -5,7 +5,7 @@ async function cell(x,y) {
   const key = x+"_"+y;
   if (!cells.has(key)) {
     if (cells.size >= 24) cells.delete(cells.keys().next().value);
-    cells.set(key, fetch('/atlas/'+key+'.bin?v=11').then(r => {
+    cells.set(key, fetch('/atlas/'+key+'.bin?v=12').then(r => {
       if (!r.ok) throw Error(r.status);
       return new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
     }).catch(e=>{cells.delete(key);throw e;}));
@@ -279,7 +279,9 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
     const modern=seed===3784392426 || seed===2861909966;
     const old=flags&8, tall=flags&4, heritage=flags&1 || jain || palace || crypt || seed===2964731293;
     const hall=seed===3063038838, factory=flags&32, sac=seed===2814565240;
-    const glass=sac || (tall && !hall && (flags&16 || seed%5===0));
+    // Mapped floor counts take priority over a guessed floor-to-floor height.
+    const storeys=flags>>>8;
+    const glass=sac || (tall && !hall && (flags&16));
     const [sun,shade,top]=station?['#f0be88','#b07050','#c0d8df']:
       modern?['#b45d3b','#753f34','#f1d7aa']:
       jain?['#fff6de','#d0b18e','#fff8e6']:
@@ -354,12 +356,12 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
           rect('#57566244',-j+2,-H,.65,H);
         }
       }else if(w>4 && H>5){
-        const floors=Math.max(1,Math.round(H/8.6)), fh=H/floors;
+        const floors=storeys||Math.max(1,Math.round((H/2.7-1.2)/3.3)), fh=H/floors;
         const cols=Math.max(1,Math.floor(w/(tall?5.6:7.1))), step=w/cols;
         for(let f=0;f<floors;f++){
           const base=-f*fh, t=base-.78*fh;
           if(f){rect('#613e363d',-w,base,w,.7);rect('#fff0ce99',-w,base-.48,w,.48);}
-          const shop=!f && (flags&16 || (old && seed%3===0)) && w>10;
+          const shop=!f && (flags&16) && w>10;
           if(glass){
             rect(lit?'#538698':'#3a667e',-w+.85,t,w-1.7,fh*.62);
             rect(lit?'#96d6d3':'#71a1b2',-w+.85,t+fh*.33,w-1.7,fh*.24);
@@ -475,15 +477,23 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
       }
       g.restore();return;
     }
-    if(heritage||holes.length||area<44||!inside)return;
-    if(area>140 && seed%4){
+    if(heritage||factory||holes.length||area<44||!inside)return;
+    // Other ornaments draw new paths. Check all corners against the
+    // actual footprint, including the notches of narrow L-shaped roofs.
+    function fitsRoof(x,y,rx,ry){
+      shape(roof,[]);
+      for(const dx of [-rx,rx])for(const dy of [-ry,ry])
+        if(!g.isPointInPath((x+dx-X)*s+bleed,(y+dy-Y)*s+bleed))return false;
+      return true;
+    }
+    if(area>140 && seed%4 && fitsRoof(cx-4,cy,6,3)){
       const x=cx-4,y=cy;
       poly('#51353e41',[x-5,y,x+5,y-3,x+12,y-2,x+5,y+4]);
       poly(shade,[x-6,y-6,x,y-3,x,y+3,x-6,y]);
       poly(sun,[x+6,y-6,x,y-3,x,y+3,x+6,y]);
       poly(white,[x-6,y-6,x,y-9,x+6,y-6,x,y-3],'#ad8569',.42);
     }
-    if(seed%3){
+    if(seed%3 && fitsRoof(cx+(area>140?4:0),cy+.6,2,1)){
       let x=cx+(area>140?4:0),y=cy+.6;
       oval('#483b4144',x+2,y,4.1,1.6);
       oval('#37404b',x,y,1.85,.86);
@@ -492,7 +502,7 @@ async function renderTile(level,col,row,exporting=false,plan=false) {
       oval('#7a8892',x,y-3.6,1.85,.83);
       oval('#37404b',x,y-3.9,.85,.42);
     }
-    if(area>350&&seed%2){
+    if(area>350&&seed%2&&fitsRoof(cx+9,cy+4,7,4)){
       g.save();g.translate(cx+2,cy+5);g.transform(1,-.4,.6,.6,0,0);
       for(let i=0;i<4;i++){rect('#507285',i*3,0,2.7,4.5);rect('#95baba',i*3,2,2.7,.45);}
       g.restore();

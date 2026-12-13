@@ -1,6 +1,6 @@
 """Attach Google Open Buildings Temporal V1 height estimates to the atlas.
 
-Uses the 2023 4m overviews in .cache/height, prepared by fetch_heights.py.
+Use the 2023 2m cells and fall back to 4m when no 2m sample survives.
 Keeps explicit OSM or Overture height and floor tags. Run on fresh atlas files.
 """
 
@@ -8,6 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 import gzip, hashlib, json, math
 import numpy as np
+from scipy.spatial import cKDTree
 import pyarrow.parquet as pq
 import pyarrow.compute as pc
 from shapely.geometry import Polygon
@@ -42,7 +43,7 @@ def bounds(p):
     return min(p[::2]), min(p[1::2]), max(p[::2]), max(p[1::2])
 
 
-def samples():
+def samples(step):
     buildings = {}
     cells = sorted(ATLAS.glob("*.bin"))
     for f in cells:
@@ -53,7 +54,14 @@ def samples():
     print(len(buildings), "footprints")
     # Only the ring is needed, and each cell contains copies of its neighbours.
     tiles = defaultdict(list)
-    for path in sorted((CACHE / "height").glob("*.npz")):
+    folder = CACHE / ("height2" if step == 2 else "height")
+    files = sorted(folder.glob("*.npz"))
+    required = {Path(t["name"]).name+".npz" for t in json.loads(Path(__file__).with_name("height_tiles.json").read_text())}
+    if not required.issubset({file.name for file in files}):
+        raise ValueError("Missing satellite data, run fetch_heights.py first")
+    for path in files:
+        if path.name not in required:
+            continue
         with np.load(path) as tile:
             x, y = float(tile["ox"]), float(tile["oy"])
         for i in range(math.floor(x / 10000), math.floor((x + 12500) / 10000) + 1):
@@ -86,10 +94,13 @@ def samples():
         ids = rasterize(
             shapes(),
             out_shape=h.shape,
-            transform=from_origin(left, top, 4, 4),
+            transform=from_origin(left, top, step, step),
             dtype="int32",
         )
-        ok = (w >= 40) & (h >= 20) & (ids > 0)
+        if step == 2:
+            ok = (w > 30) & (h > 0) & (ids > 0)
+        else:
+            ok = (w >= 40) & (h >= 20) & (ids > 0)
         weight = np.bincount(ids[ok], weights=w[ok], minlength=len(keys) + 1)
         height = np.bincount(
             ids[ok], weights=h[ok].astype(float) * w[ok], minlength=len(keys) + 1
@@ -102,16 +113,52 @@ def samples():
     return {k: v for k, (_, v) in values.items()}
 
 
-def apply():
-    values = samples()
-    existing = set()
+def physical(value, low, high):
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return 0
+    return n if low <= n <= high else 0
+
+
+def features(a):
+    # Match similar satellite readings and sizes in the same part of town.
+    # The drawing compresses the vertical ground axis by half.
+    return np.column_stack((6*np.log(a[:,0].clip(1)), .75*np.log(a[:,1].clip(15)),
+                            a[:,2]/3200, a[:,3]/1600))
+
+
+def calibrate(train, queries):
+    """Rows: satellite height, area, projected x and y, tagged metres (train)."""
+    if len(train) < 36:
+        raise ValueError("Insufficient tagged buildings")
+    tree = cKDTree(features(train))
+    out = np.empty(len(queries))
+    # Keep the middle half of 36 predictions. Correct modest differences
+    # in raw height without allowing very low satellite readings to dominate.
+    for first in range(0, len(queries), 24000):
+        q = queries[first:first+24000]
+        _, idx = tree.query(features(q), k=36, workers=3)
+        ratio = ((q[:,0,None]+3)/(train[idx,0]+3))**.6
+        h = np.sort(train[idx,4]*ratio, axis=1)[:,9:27].mean(axis=1)
+        out[first:first+len(q)] = np.clip(h, 3.2, 100)
+    return out
+
+
+def apply(values=None, preserve_holes=False):
+    if values is None:
+        values = samples(4)
+        values.update(samples(2))
+    existing = {}
     holes = {}
     special = {}
     for b in json.loads((CACHE / "osm/buildings.json").read_text()):
         t = b["tags"]
         i = identity(b["id"])
-        if t.get("height") or t.get("building:levels"):
-            existing.add(i)
+        h = physical(t.get("height"), 2, 180)
+        levels = physical(t.get("building:levels"), 1, 45)
+        if h or levels:
+            existing[i] = (h, levels)
         if b.get("holes"):
             holes[i] = [
                 [round(v * 16) / 8 for pt in ring for v in ll_to_px(geo, *pt)]
@@ -130,37 +177,46 @@ def apply():
     for row in t.filter(
         pc.or_(t["height"].is_valid(), t["num_floors"].is_valid())
     ).to_pylist():
-        existing.add(identity("ov_" + row["id"] + "_0"))
-    # Derive a local monotone calibration from buildings with floor/height tags.
-    fit = []
+        h = physical(row["height"], 2, 180)
+        levels = physical(row["num_floors"], 1, 45)
+        if h or levels:
+            existing[identity("ov_" + row["id"] + "_0")] = (h, levels)
+    # The style seed is a truncated hash shared by unrelated footprints
+    # occasionally. Accept a tag only when it agrees with the height packed
+    # from the actual source record before the join.
+    def matches(o):
+        h, floors = existing.get(o[2], (0, 0))
+        return (h or floors) and abs(o[3]/2.7 - (h or 3.3*floors+1.2)) < .01
+
+    fit, queries, missing_small = [], {}, []
     paths = sorted(ATLAS.glob("*.bin"))
     known = set()
     for f in paths:
         for o in read(f).get("objects", []):
-            if o[1] != "b" or o[2] not in existing or key(o) in known:
+            if o[1] != "b":
                 continue
-            known.add(key(o))
-            if key(o) in values and 3 <= o[3] / 2.7 <= 100:
-                fit.append((values[key(o)], o[3] / 2.7))
-    a = np.array(fit)
-    xp = []
-    yp = []
-    for lo, hi in zip(
-        [0, 4, 6, 8, 10, 13, 17, 22, 30, 45], [4, 6, 8, 10, 13, 17, 22, 30, 45, 100]
-    ):
-        m = a[(a[:, 0] >= lo) & (a[:, 0] < hi)]
-        if len(m) < 25:
-            continue
-        x, y = np.median(m, axis=0)
-        xp.append(x)
-        yp.append(max(yp[-1] if yp else 0, y))
-        print("height bin", len(m), x, y)
-    if len(xp) < 3:
-        raise ValueError("Insufficient calibration sample")
-    raw = np.arange(1001) / 10
-    mapped = np.clip(
-        np.where(raw > xp[-1], raw * yp[-1] / xp[-1], np.interp(raw, xp, yp)), 3.2, 100
-    )
+            k = key(o)
+            row = (values.get(k, 0), o[4], o[6][0], o[6][1])
+            if matches(o):
+                if k in known:
+                    continue
+                known.add(k)
+                h, levels = existing[o[2]]
+                measured = h or 3.3 * levels + 1.2
+                if k in values and 3 <= measured <= 100:
+                    fit.append((*row, measured))
+                elif k not in values and o[4] < 125:
+                    missing_small.append(measured)
+            elif k in values:
+                queries[k] = row
+    train = np.asarray(fit)
+    estimates = calibrate(train, np.array(list(queries.values())))
+    predictions = dict(zip(queries, estimates.tolist()))
+    del queries
+    # Small structures that have no raster support used to inherit the
+    # two-storey citywide default even for small outbuildings.
+    small = float(np.median(missing_small)) if len(missing_small) >= 50 else 7.2
+    print("Calibration records",len(fit),"small fallback sample",len(missing_small),"median",small)
     sampled = set()
     courts = set()
     # Rebuild the spatial index of the changed buildings to avoid cutting
@@ -173,15 +229,29 @@ def apply():
             if o[1] != "b" or k in seen:
                 continue
             seen.add(k)
-            if k in values and o[2] not in existing:
-                o[3] = round(2.7 * mapped[min(1000, round(values[k] * 10))], 1)
+            # Low six bits hold the architectural style. Bits 6–7 store
+            # provenance (fallback, raster, levels, explicit height). The
+            # remaining bits preserve the mapped number of storeys.
+            o[5] &= 63
+            if matches(o):
+                h, levels = existing[o[2]]
+                o[3] = round(2.7 * (h or 3.3*levels+1.2), 2)
+                o[5] |= ((3 if h else 2) << 6) | (round(levels) << 8)
+            elif k in predictions:
+                o[3] = round(2.7 * predictions[k], 1)
+                o[5] |= 1 << 6
                 sampled.add(k)
+            elif o[4] < 125 and not (o[5] & 27) and o[3] == 19.44:
+                o[3] = round(2.7 * small, 2)
             if o[3] >= 48.5 and not o[5] & 11:
                 o[5] |= 4
             else:
                 o[5] &= ~4
             o[5] |= special.get(o[2], 0)
-            if holes.get(o[2]):
+            if preserve_holes:
+                if len(o) > 7 and o[7]:
+                    courts.add(k)
+            elif holes.get(o[2]):
                 o[7:] = [holes[o[2]]]
                 courts.add(k)
             elif len(o) > 7:

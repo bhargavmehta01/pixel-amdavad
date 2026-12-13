@@ -409,7 +409,20 @@ async function handleBuses(url,env,ctx) {
 // adsb.fi is for personal, non-commercial sites only (set DISABLE_ADSB_FI=1
 // to use only the ODbL source). adsb.lol's public tier allows 500 calls/day.
 const FI={name:'adsb.fi',key:'adsb_fi_v1',interval:12,url:'https://opendata.adsb.fi/api/v3/lat/23.077/lon/72.635/dist/40'};
-const LOL={name:'adsb.lol',key:'adsb_lol_v1',interval:185,url:'https://api.adsb.lol/v2/point/23.077/72.635/16'};
+const LOL={name:'adsb.lol',key:'adsb_lol_v1',interval:185,url:'https://api.adsb.lol/v2/point/23.077/72.635/40'};
+// Only a server-configured URL is eligible. No receiver endpoint, credentials,
+// raw messages or receiver metadata are forwarded to a visiting browser.
+const LOCAL={name:'readsb',key:'amd_readsb_v1',interval:5};
+async function localAircraft(env){
+  const url=new URL(env.AMD_RECEIVER_URL);
+  if(url.protocol!=="https:" || url.username || url.password)throw Error("invalid receiver URL");
+  const headers={Accept:"application/json"};
+  if(env.AMD_RECEIVER_TOKEN)headers.Authorization="Bearer "+env.AMD_RECEIVER_TOKEN;
+  const response=await fetch(url.href,{headers,redirect:"error",signal:AbortSignal.timeout(3500)});
+  if(!response.ok)throw Error("receiver unavailable");
+  const {now,aircraft}=await response.json();
+  return {now,ac:aircraft};
+}
 async function aircraft(env,now,provider){
   const db=env.DB;
   const {key}=provider;
@@ -437,14 +450,14 @@ async function aircraft(env,now,provider){
     : await db.prepare("INSERT OR IGNORE INTO flight_meta(key,val,updated_at) VALUES(?1,?2,?3)")
         .bind(key,claim,now).run();
   if(!acquired.meta.changes)return saved?.built && now-saved.built<=interval+9?saved:{refreshing:true};
-  const raw=await upstream(provider.url,env);
+  const raw=provider===LOCAL?await localAircraft(env):await upstream(provider.url,env);
   const timestamp=raw.now>1e11?raw.now/1000:raw.now;
   if(!Array.isArray(raw.ac)||!Number.isFinite(timestamp)||Math.abs(timestamp-now)>45)throw Error("invalid aircraft feed");
   const ac=[];
   const prior=new Map((saved?.ac||[]).map(t=>[t.hex,t]));
   for(const a of raw.ac){
     if(!Number.isFinite(a.lat)||!Number.isFinite(a.lon)||!Number.isFinite(a.seen_pos)||a.seen_pos<0||a.seen_pos>45)continue;
-    const hex=clean(a.hex);
+    const hex=clean(a.hex)?.toLowerCase();
     if(!/^[0-9a-f]{6}$/i.test(hex)||/^C/.test(a.category||"")||a.t==="TWR")continue;
     const [x,y]=llToPx(a.lon,a.lat);
     if(!inMap(x,y))continue;
@@ -472,7 +485,13 @@ async function aircraft(env,now,provider){
   logEvent("aircraft_snapshot",{provider:provider.name,received:raw.ac.length,displayed:ac.length});
   // A 185-second gap is too long for motion. Follow a detected plane at
   // 12-second intervals only while there is spare capacity for paired fixes.
-  const every=provider===LOL && ac.length && used<budget ? 12 : provider.interval;
+  // While the public quota has accumulated a large unused reserve, sample
+  // quiet periods more frequently so a short arrival is less likely to be missed.
+  let every=provider.interval;
+  if(provider===LOL && used<budget){
+    if(ac.length)every=12;
+    else if(budget-used>20)every=45;
+  }
   const snapshot={ac,built:now,every,day,used};
   await db.prepare("UPDATE flight_meta SET val=?1 WHERE key=?2 AND updated_at=?3")
     .bind(JSON.stringify(snapshot),key,now).run();
@@ -482,9 +501,10 @@ async function aircraft(env,now,provider){
 async function handleFlights(url,env){
   const now=seconds(), skyOnly=url.searchParams.get("sky")==="1";
   const providers=env.DISABLE_ADSB_FI==='1'?[LOL]:[FI,LOL];
+  if(env.AMD_RECEIVER_URL)providers.unshift(LOCAL);
   const [wx,...results]=await Promise.all([getVaahWeather(env,now),...(skyOnly?[]:
     providers.map(provider=>aircraft(env,now,provider).catch(error=>{
-      logEvent("aircraft_unavailable",{provider:provider.name,error:String(error)});return null;
+      logEvent("aircraft_unavailable",{provider:provider.name,error:provider===LOCAL?"receiver unavailable":String(error)});return null;
     })))]);
   const served=Date.now()/1000;
   const snapshots=results.map((snap,i)=>({snap,p:providers[i]}))
@@ -493,13 +513,14 @@ async function handleFlights(url,env){
   const latest=new Map();
   for(const {snap,p} of snapshots)for(const plane of snap.ac){
     const previous=latest.get(plane.hex);
-    if(served-plane.fix>(p===FI?70:225) || previous?.fix>=plane.fix)continue;
+    if(served-plane.fix>(p===LOL?225:70) || previous?.fix>=plane.fix)continue;
     latest.set(plane.hex,{...plane,source:p.name});
   }
   const ac=[...latest.values()];
   const source=ac[0]?.source||snapshots[0]?.p.name||providers[0].name;
   return jsonRes({served,answer:{wx,built:snapshots[0]?.snap.built??now,t0:now,delay:0,
-    every:snapshots[0]?.snap.every??providers[0].interval,source,refreshing,unavailable:!skyOnly&&!snapshots.length&&!refreshing,ac}},
+    every:Math.min(providers[0].interval,...snapshots.map(({snap,p})=>snap.every??p.interval)),
+    source,refreshing,unavailable:!skyOnly&&!snapshots.length&&!refreshing,ac}},
     200,skyOnly?{"cache-control":"public, max-age=120"}:{"access-control-allow-origin":url.origin});
 
 }

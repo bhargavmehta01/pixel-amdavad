@@ -35,7 +35,7 @@ def reports(route, live):
                 source="adsb.lol",
                 ac=[plane] if live else [],
                 wx=[],
-                delay=0,
+                delay=0, every=12 if live else 185,
                 t0=now,
             ),
         )
@@ -54,10 +54,11 @@ def check(browser, width, url):
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/api/flights", lambda r: reports(r, live))
     page.set_default_timeout(10000)
-    page.goto(url, wait_until="domcontentloaded")
+    page.goto(url if live else url+"?flights=1", wait_until="domcontentloaded")
     page.wait_for_function("window.icFlights && window.paApp.data")
-    page.keyboard.press("t")
-    page.wait_for_selector("[data-air-play]:enabled")
+    if live:
+        page.keyboard.press("t")
+    page.wait_for_selector("#air-board")
     page.wait_for_function("!!icFlights.data")
     assert page.locator("[data-plane]").count() == int(live)
     if live:
@@ -66,44 +67,24 @@ def check(browser, width, url):
             return icFlights.where(p,0,o) && o.y>3000 && o.y<3500 &&
                 !icFlights.where({...p,fix:p.fix-230},0,{});
         }""")
-    page.locator("[data-air-play]").click()
-    page.wait_for_function(
-        "!!icFlights.simulation && icFlights.hit?.planes[0]?.T.example"
-    )
-    for phase in ("landing", "taxi", "push", "takeoff"):
-        page.locator(f'[data-stage="{phase}"]').click()
-        page.wait_for_timeout(250)
-        page.locator("[data-air-pause]").click()
-        assert page.evaluate(
-            "icFlights.simulation.paused && icFlights.hit.planes.length === 1"
-        )
-        assert (
-            page.locator(f'[data-stage="{phase}"]').get_attribute("aria-pressed")
-            == "true"
-        )
-    # Continuous trajectory, including taxi/stand turnarounds and runway joins.
-    dx, hd, dh, end = page.evaluate("""()=>{
-        const T=icFlights.hit.planes[0].T,last={},end=icFlights.simulation.phases.end;
-        let dx=0,hd=0,dh=0;
-        icFlights.where(T,0,last);
-        for(let t=.1;t<end;t+=.1){
-            const o={};icFlights.where(T,t,o);
-            dx=Math.max(dx,Math.hypot(o.x-last.x,2*(o.y-last.y))/Math.SQRT2);
-            hd=Math.max(hd,Math.abs(((o.hd-last.hd+540)%360)-180));
-            dh=Math.max(dh,Math.abs(o.h-last.h));
-            Object.assign(last,o);
-        }
-        return [dx,hd,dh,end];
-    }""")
-    assert dx < 8 and hd < 10 and dh < 2 and 450 < end < 720, (dx, hd, dh, end)
-    page.locator("[data-air-return]").click()
-    page.wait_for_selector("#air-board")
-    assert page.evaluate("icFlights.simulation") is None
+    assert not page.locator("[data-air-play], [data-stage]").count()
+    assert "simulation" not in page.locator(".dock").inner_text().lower()
+    assert page.locator('a[href="https://www.flightaware.com/live/airport/VAAH"]').count()==1
+    if not live:
+        assert not page.evaluate("icFlights.hit?.planes?.length")
+        assert "Next check" in page.locator("#air-board").inner_text()
+    # No third-party requests before the user opens the regional map.
+    assert not page.locator("iframe").count()
+    page.route("https://avioadsb.org/embed/**", lambda r: r.fulfill(body="<p>Regional map</p>",content_type="text/html"))
+    page.locator("[data-radar]").click()
+    frame=page.locator('iframe[title*="AvioADSB"]')
+    assert frame.is_visible() and "lat=23.077" in frame.get_attribute("src")
+    assert page.evaluate("icFlights.on")
+    page.locator("[data-radar]").click()
+    assert not frame.count()
     assert not errors, errors
     page.close()
-    print(
-        f"Passed {width}px airport reports, presentation controls and trajectory continuity"
-    )
+    print(f"Passed {width}px live reports, empty coverage, expiry and regional map controls")
 
 
 if __name__ == "__main__":

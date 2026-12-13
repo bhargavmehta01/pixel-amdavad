@@ -693,7 +693,7 @@
       <div class="dock-body">
         <p><b>Aapdu Amdavad</b> is an interactive isometric illustrated map of Greater Ahmedabad, Gujarat. Explore the old city, follow the Sabarmati or head out to Bopal, Vastral and GIFT City.</p>
         <h3>How it works</h3>
-        <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 844,232 building footprints from OpenStreetMap and Overture. Heights use mapped data or estimates. Colours, façades and rooftop details are illustrations. Area pins and food stops show the surrounding neighbourhood. Cars, rickshaws, boats and the Metro are simulated. City buses use recent GPS reports matched to roads. The Flights panel shows reported positions when receivers have coverage. Play airport simulation starts an illustrated flight. Railways shows tracks and stations with a link to NTES for train status.</p>
+        <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 844,215 building footprints from OpenStreetMap and Overture. Heights use mapped data or estimates. Colours, façades and rooftop details are illustrations. Area pins and food stops show the surrounding neighbourhood. Cars, rickshaws, boats and the Metro are simulated. City buses use recent GPS reports matched to roads. The Flights panel shows reported positions when receivers have coverage. Open the separate regional map for AvioADSB coverage. Railways shows tracks and stations with a link to NTES for train status.</p>
         <p>Find the hidden patang in Daily Kite. Everyone gets the same clue each day at midnight in Ahmedabad.</p>
         <h3>Keyboard Shortcuts</h3>
         <div class="keys">

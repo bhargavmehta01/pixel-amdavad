@@ -1,4 +1,4 @@
-"""Read only 4 m height and presence overviews from the 2023 Google
+"""Read 2 m and 4 m height and presence overviews from the 2023 Google
 Open Buildings Temporal release. The pinned list covers our UTM 43N extent.
 Uses sparse temporary files so Rasterio can read the original GeoTIFF headers.
 """
@@ -32,10 +32,13 @@ def fetch(n, x, y):
     raise ValueError(n)
 
 
-def get(item):
+def get(item, step):
     n = item["name"]
     name = n.split("/")[-1]
-    dst = P / (name + ".npz")
+    width = 12500 // step
+    folder = P if step == 4 else P.with_name("height2")
+    folder.mkdir(exist_ok=True, parents=True)
+    dst = folder / (name + ".npz")
     if dst.exists():
         return
     buf = fetch(n, 0, 131071)
@@ -50,7 +53,7 @@ def get(item):
                 d[c] = o
             if c in (324, 325):
                 d[c] = struct.unpack_from("<" + str(m) + "I", buf, o)
-        if d[256] == 3125:
+        if d[256] == width:
             for offset, length in list(zip(d[324], d[325]))[len(d[324]) // 3 :]:
                 if length:
                     parts.append((offset, offset + length - 1))
@@ -70,9 +73,9 @@ def get(item):
         "MB",
         flush=True,
     )
-    if len(slices) > 12 or sum(b - a for a, b in slices) > 130000000:
+    if len(slices) > 12 or sum(b - a for a, b in slices) > 175000000:
         raise ValueError("Unexpected tile layout")
-    tmp = P / (name + ".sparse")
+    tmp = folder / (name + ".sparse")
     with open(tmp, "wb") as f:
         f.truncate(item["size"])
         f.write(buf)
@@ -82,7 +85,7 @@ def get(item):
     try:
         with rasterio.open(tmp) as r:
             assert str(r.crs) == "EPSG:32643"
-            z = r.read([2, 3], out_shape=(2, 3125, 3125))
+            z = r.read([2, 3], out_shape=(2, width, width))
             h, p = z
             print("good", name, r.bounds, np.nanmin(h), np.nanmax(h), np.sum(p > 0.3))
             np.savez_compressed(
@@ -98,5 +101,6 @@ def get(item):
 
 if __name__ == "__main__":
     P.mkdir(exist_ok=True, parents=True)
-    with cf.ThreadPoolExecutor(5) as ex:
-        list(ex.map(get, sorted(tiles, key=lambda t: -t["size"])))
+    with cf.ThreadPoolExecutor(2) as ex:
+        for step in (2, 4):
+            list(ex.map(lambda item: get(item, step), sorted(tiles, key=lambda t: -t["size"])))

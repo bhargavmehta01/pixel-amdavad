@@ -1125,6 +1125,14 @@ body:has(:is(#metro-card,#bus-card,#flight-card):not([hidden])) .explore {z-inde
 .transit-tabs button {padding:9px;flex:1;border-radius:9px}
 .transit-tabs button[aria-pressed=true] {background:#ffbd5a;color:#113b36;font-weight:600}
 .transit-back {color:#ffca65;padding:9px 0}
+[data-radar]{display:flex;justify-content:space-between;align-items:center;width:100%;background:#b9e7d5;border:0;font:inherit;font-weight:600;border-radius:10px;padding:12px;color:#133732;cursor:pointer}
+[data-radar]::after{content:'+';font:600 18px/1 sans-serif}
+[data-radar][aria-expanded=true]::after{content:'−'}
+#regional-radar iframe{display:block;margin-top:8px}
+.air-credit{display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;align-items:baseline;font-size:13px}
+.transit-panel .air-hint{color:var(--cream-2);font-size:13px;line-height:1.45;margin:12px 0}
+#air-board p{margin:0 0 9px}
+#air-board p:not(.transit-note){font-size:12px}
 .flight-links {display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .transit-link {display:block;text-align:center;border-radius:10px;padding:12px 6px;background:#f6bd63;color:#163632!important;text-decoration:none;font-weight:600;margin-bottom:12px}
 .transit-find {display:block;margin:12px 0;width:100%;border:1px solid #fff5;border-radius:10px;color:white;background:#13312ee0;padding:11px 12px;font:inherit;font-size:16px}

@@ -109,5 +109,43 @@ t=epoch+2*86400+185;
 assert.equal((await get('flights')).answer.every,12);
 console.log=log;
 console.log('Passed shared adsb.lol replay, UTC budget, concurrent viewers and daily reset');
+// A locally operated readsb feed is optional. Credentials stay in the Worker.
+env.AMD_RECEIVER_URL='https://receiver.example/aircraft.json';
+env.AMD_RECEIVER_TOKEN='receiver-test-token';
+let localCalls=0;
+globalThis.fetch=async (url,opts)=>{
+  if(String(url)!==env.AMD_RECEIVER_URL) {
+    assert.ok(!opts.headers.Authorization);
+    return fallback(url);
+  }
+  localCalls++;
+  assert.equal(opts.headers.Authorization,'Bearer receiver-test-token');
+  assert.equal(opts.redirect,'error');
+  return Response.json({now:t,aircraft:[
+    {hex:'112233',lat:23.077,lon:72.635+localCalls*.0001,alt_baro:'ground',seen_pos:1},
+    {hex:'cd1234',lat:23.08,lon:72.61,alt_baro:1800,seen_pos:500},
+    {hex:'cb1234',lat:13.07,lon:80.21,alt_baro:1200,seen_pos:1}
+  ]});
+};
+let local=(await get('flights')).answer;
+assert.equal(local.every,5);
+assert.equal(local.ac.filter(a=>a.hex==='112233').length,1);
+assert.equal(local.ac.find(a=>a.hex==='112233').source,'readsb');
+assert.equal(local.ac.find(a=>a.hex==='112233').history.length,1);
+assert.equal(local.ac.length,2);
+assert.ok(!JSON.stringify(local).includes('receiver'));
+t+=4;
+await get('flights');
+assert.equal(localCalls,1);
+t++;
+local=(await get('flights')).answer;
+assert.equal(localCalls,2);
+assert.equal(local.ac.find(a=>a.hex==='112233').history.length,2);
+globalThis.fetch=async (url,opts)=>String(url)===env.AMD_RECEIVER_URL?new Response('',{status:503}):fallback(url,opts);
+t+=5;
+const degraded=(await get('flights')).answer;
+assert.equal(degraded.ac[0].source,'adsb.lol');
+assert.ok(degraded.every<=12);
+console.log('Passed local receiver filtering, credentials, deduplication, paired fixes and fallback');
 db.close();
 console.log('Passed aircraft cache concurrency, expiry, ground bounds, stale feed and empty coverage');

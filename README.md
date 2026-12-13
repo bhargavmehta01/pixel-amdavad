@@ -2,7 +2,7 @@
 
 An interactive, zoomable illustrated isometric map of **Amdavad (Ahmedabad), Gujarat** — India's first UNESCO World Heritage City — rendered from OpenStreetMap geometry and enriched with heritage walks, old kitchens & food trails, recent bus positions, Uttarayan kites, night glow, and community memories.
 
-Inspired by [pixelchennai.com](https://pixelchennai.com/) and [iamdavad.com](https://www.iamdavad.com/).
+Amdavad has its own Git history, city data, Canvas renderer and Cloudflare backend. Its Metro and flight rendering adapt parts of [Pixel Chennai](https://github.com/rcdexta/pixelchennai) under the MIT licence. The isometric viewer and height sampling also draw on Chennai’s approach. [I Amdavad](https://www.iamdavad.com/) inspired the city guide.
 
 ## Illustrated map
 
@@ -22,12 +22,18 @@ Run `python3 scripts/check_atlas.py` from the repository root with Pillow instal
 
 1. Generate the OSM extracts and projection metadata with the pipeline below. To match the published coverage, supply the Overture Maps buildings GeoParquet extract from release `2026-11-18.0` for `72.25,22.74,72.91,23.35` as `.cache/greater.parquet`.
 2. In `pipeline/`, run `uv run python build_data.py`, then `uv run python build_atlas.py`. Geometry, world-space drawing order and stable random seeds are packed into 8,192 gzip-compressed geographic cells. Each cell includes intersecting features and a small margin. Serve the .bin files as binary data without adding a gzip content-encoding header.
-3. In `pipeline/`, run `uv run --with rasterio python fetch_heights.py`, then `uv run --with rasterio python fit_heights.py`. These read height and presence bands from 29 pinned [Open Buildings Temporal](https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_Research_open-buildings-temporal_v1) GeoTIFFs. They use the 4 m overviews from 2023, weight them by building presence and fit a monotone curve to local height and floor tags. Explicit height and floor tags take precedence. Smaller structures and buildings with weak coverage retain procedural estimates. The data predates many newer developments.
-4. Run `uv run python clean_atlas.py` to repair polygons, remove redundant compound outlines and keep courtyards within their parent footprints. Then run `uv run python ../scripts/audit_geometry.py --check --roads`. The published atlas has 844,232 unique footprints. The audit flags overlapping polygons when they share at least 12 m² and at least half the smaller polygon, or at least 90% of both. Road crossings over 6 m are review candidates because stations, canopies and different levels can legitimately overlap. Inspect individual cases by adding `--report ../out/geometry-audit.json`.
+3. In `pipeline/`, run `uv run --with rasterio python fetch_heights.py`, then `uv run --with rasterio python fit_heights.py`. These read building presence and height from 29 pinned 2023 [Open Buildings Temporal](https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_Research_open-buildings-temporal_v1) GeoTIFFs. The fitter uses 2 m samples where available and falls back to 4 m samples. It uses similar readings, building size and location to calibrate against local tags. A mapped height takes precedence, followed by a floor count. Small buildings with no satellite or tag evidence use the median of similar local structures. Colours and exterior details are illustrative. Recent construction may differ.
+4. Run `uv run python clean_atlas.py` to repair polygons, remove redundant compound outlines and keep courtyards within their parent footprints. Then run `uv run python ../scripts/audit_geometry.py --check --roads`. The published atlas has 844,215 unique footprints. The audit flags overlapping polygons when they share at least 12 m² and at least half the smaller polygon, or at least 90% of both. Road crossings over 6 m are review candidates because stations, canopies and different levels can legitimately overlap. Inspect individual cases by adding `--report ../out/geometry-audit.json`.
 5. After rebuilding the bus routes below, run `uv run python clear_transit.py` on the fresh atlas. It removes generated lamp posts, tree crowns and decorative vehicle centres that project onto a route. Run `uv run python clear_transit.py --check` to verify clearance. It leaves all real building outlines in place.
 6. With Chrome installed, run `uv run --with playwright python bake_atlas.py` and `uv run --with playwright python bake_atlas.py --plan`. It uses the same Canvas painter as the browser to bake overview WebPs and all place thumbnails. Rebuild these whenever geometry or the painter changes. To update just the 77 place illustrations, run `uv run --with playwright python bake_places.py` in the same directory. This renders each frame from the geometry, then exports three WebP sizes for previews, cards and the gallery.
 
 The new map preserves the original origin and scale, spanning 65,536 × 32,768 logical units. Levels 9–15 use the static overview. At levels 16–20 a worker draws the visible cells at the requested scale. The top level spans 1,048,576 pixels virtually, with no city-sized bitmap in memory. Browsers without the required canvas or decompression support fall back to the overview.
+
+### Interpreting building heights
+
+The atlas contains 38 buildings with explicit heights, 25,422 with floor-derived heights, 624,102 with satellite-based estimates and 194,653 with general estimates. Each building packs the height source in bits 6–7 of the flags field (0 fallback, 1 satellite, 2 floors, 3 height) and mapped floor count above bit 7. A 2 m sample spacing does not imply 2 m accuracy.
+
+Run `uv run --with rasterio python check_heights.py` from `pipeline/` to compare the new model with the prior 4 m citywide calibration. Across 24,607 buildings with both inputs in five spatial folds, mean absolute disagreement with the mapped values fell from 2.496 m to 2.172 m. Those references are mostly floor counts converted to metres. This is a model comparison, not an independent field survey.
 
 ### Rebuild street names and transport layers
 
@@ -42,7 +48,7 @@ uv run python build_transit.py
 - `build_streets.py` writes `streets.json` and replaces the street index in `search_data.json`. `build_data.py` now calls the same compiler. The checked-in data has 622 street names and route references on 2,300 connected paths, including 153 Gujarati labels. Short or crowded labels can stay hidden until you zoom in.
 - `build_transit.py` writes `corridors.json`, `bus-stops.json` and `rail.json`. It uses [Ahmedabad GTFS](https://maps.reclaim.city/gtfs/feeds.json) shapes and stop sequences to select connected roads. Unmatched sections stay blank. The current build uses version `20261123` with 959 AMTS and Janmarg directions and 6,341 stops. Check the route IDs, directions and stop order when updating the feed.
 
-The airport layer also needs parking positions. The standard OSM extraction omits those ways. To regenerate `airport-paths.json`, run this additional extraction in `pipeline/`. If the airport layout changes, review the OSM way IDs, node indices and joins in `build_airport.py` before publishing.
+The airport layer also needs parking positions. The standard OSM extraction omits those ways. To regenerate `airport-paths.json`, run this additional extraction in `pipeline/`. Only the original centre lines are included. No example flights or constructed taxi paths are generated.
 
 ```sh
 uv run python - <<'PY'
@@ -67,9 +73,11 @@ uv run python build_airport.py
 
 ### Aircraft sources and deployment
 
-The default Worker uses [adsb.lol](https://www.adsb.lol/). While the airport panel is open, it checks every 185 seconds when no aircraft are reported. With aircraft present and spare quota, it can refresh every 12 seconds. D1 limits attempts across all visitors to `20 + floor(seconds since UTC midnight / 185)`, at most 487 per UTC day. The optional Worker secret `ADSB_LOL_KEY` supplies an API key.
+The default Worker uses [adsb.lol](https://www.adsb.lol/). While the airport panel is open it checks a 40 nautical mile radius and keeps positions inside the atlas. The quiet interval is 185 seconds, or 45 seconds when sufficient unused quota has accumulated. With aircraft present and spare quota, it can refresh every 12 seconds. D1 limits attempts across all visitors to `20 + floor(seconds since UTC midnight / 185)`, at most 487 per UTC day. The optional Worker secret `ADSB_LOL_KEY` supplies an API key.
 
-[adsb.fi](https://adsb.fi/) returned HTTP 403 to the production Worker during verification and is disabled by default (`DISABLE_ADSB_FI=1`). See the [provider terms](ATTRIBUTION.md). Receiver coverage and rate limits can leave gaps or an empty board even when flights are operating. The separate runway simulation works without either feed.
+[adsb.fi](https://adsb.fi/) returned HTTP 403 to the production Worker during verification and is disabled by default (`DISABLE_ADSB_FI=1`). See the [provider terms](ATTRIBUTION.md). Receiver coverage and rate limits can leave gaps or an empty board even when flights are operating. The airport panel has no simulated aircraft. [Regional flights](https://avioadsb.org/flight-tracker-widget) opens an on-demand third-party map. The browser contacts AvioADSB only when this view is requested. The widget supplies its own map and does not provide data to the illustrated layer.
+
+For an authorized local feed, the Worker accepts an HTTPS endpoint serving [readsb aircraft.json](https://github.com/wiedehopf/readsb/blob/dev/README-json.md). Set the `AMD_RECEIVER_URL` secret and, for bearer authentication, `AMD_RECEIVER_TOKEN`. Use a protected endpoint you control with permission to display the observations. No receiver is bundled. The Worker checks at five-second intervals while the panel is open, filters out stale and out-of-area reports, and keeps each source’s history separate. It deduplicates by aircraft identifier and picks the freshest position. The public feed remains available during receiver outages.
 
 ### Validation
 
@@ -81,7 +89,7 @@ Run `python3 scripts/check_release.py` from the repository root with Node 24, Ch
 - `scripts/check_bus_turn.py` samples the actual canvas coordinates through a bend between two controlled observations.
 - `node scripts/check_bus_cache.mjs` checks stop references, immediate reversals, stale reports, cached GPS pairs and service changes.
 - `node scripts/check_feeds.mjs` tests aircraft filtering, a second visitor during a refresh, provider failure and cache expiry.
-- `python3 scripts/check_airport.py` tests populated and empty aircraft reports, simulated flight continuity and playback controls on desktop and mobile. These tests use fixtures. Local receiver coverage and the accuracy of upstream observations still require field checks.
+- `python3 scripts/check_airport.py` tests populated and empty aircraft reports, position expiry and regional map controls on desktop and mobile. These tests use fixtures. Local receiver coverage and the accuracy of upstream observations still require field checks.
 
 ### Design references
 
@@ -100,8 +108,7 @@ Run `python3 scripts/check_release.py` from the repository root with Node 24, Ch
   - **Ahmedabad Metro (`M`)**: Simulated Blue & Red lines with Old High Court interchange, stops strip, and speed controls (`1x`/`2x`/`4x`).
   - **BRTS and AMTS (`B`)** let you search by route, stop or destination and follow a bus. The map accepts [reclaim.city](https://api.reclaim.city/docs/) reports up to three minutes old within 22 m of a matching route. **GPS replay** follows the road between recent observations. **Estimated motion** uses a first report's speed and direction to replay up to 12 seconds or 80 m of approach. Both stop at the last matched observation. Buses can stay still or be absent when data is limited.
   - **Railways (`R`)** shows mapped tracks and station codes with [NTES](https://enquiry.indianrail.gov.in/mntes/) for train status. The map has no live Indian Railways position feed.
-  - **AMD Airport (`T`)** shows timestamped aircraft positions. Compatible observations animate with a 30-second delay. Ground movement requires two fixes on the same mapped airport path. Isolated reports stay still. Receivers can miss entire flights, especially on the ground. Check the [airport board](https://svpia-ahmedabad.adaniairports.com/en/flight-status) for passenger information.
-  - **Play airport simulation** follows an illustrated A320 through landing, taxi, pushback and takeoff on runway 05 at 4× speed. Jump to a stage, pause or drag to stop following. This example runs separately from aircraft reports and uses no real flight number or timetable.
+  - [**AMD Airport (`T`)**](https://amdavad.mehtaghar.com/?flights=1) shows timestamped aircraft positions. Compatible observations animate with a 30-second delay. Ground movement requires two fixes on the same mapped airport path. Isolated reports stay still. Receivers can miss entire flights, especially on the ground. Check the [airport board](https://svpia-ahmedabad.adaniairports.com/en/flight-status) for passenger information.
 - **Amdavad Moods (`G`) & 1411–2026 Era Timeline (`E`)**: Toggle Daylight, Amdavad Night glow, or animated Uttarayan *patang* kites; filter monuments across 5 historical eras.
 - **Community Memories & Map Reports**: Pin memories to any spot on the map or report fixes, stored in Cloudflare D1.
 - **Optional AI Diffusion Upgrade**: See [`pipeline/AI_UPGRADE_GUIDE.md`](pipeline/AI_UPGRADE_GUIDE.md) and [`pipeline/ai_paint_template.py`](pipeline/ai_paint_template.py) to paint tiles with Gemini Batch API.

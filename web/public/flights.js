@@ -1,4 +1,4 @@
-// Timestamped aircraft reports and a separate, user-selected simulation.
+// Timestamped aircraft reports for Ahmedabad. No scheduled or simulated positions.
 // Clock, solar lighting, cloud shadows, mist, rain, runway/city night glow run continuously from load;
 // 3D aircraft models, beacons & flight cards activate with the Flights tool (T).
 (() => {
@@ -72,7 +72,7 @@
     }
     return {at,length,lengths,heading:d=>course(at(d-5),at(d+5))};
   }
-  let airport=null, requesting=false, airportError=false;
+  let airport=null, requesting=false;
   async function getAirport(){
     if(airport||requesting)return;
     requesting=true;
@@ -81,12 +81,11 @@
       if(!res.ok)throw Error('airport paths');
       const raw=await res.json();
       const paths=raw.paths.map(line=>({line,curve:path(line)}));
-      airport={paths,rwy:path(raw.runway),arr:path(raw.taxiIn),stand:path(raw.stand),dep:path(raw.taxiOut)};
-      airportError=false;
+      airport={paths};
       if(D)prep(D);
-    }catch{airportError=true;}
-    requesting=false;
-    updatePlay();
+    }catch{
+      // Ground reports remain stationary while geometry is unavailable.
+    }finally{requesting=false;}
   }
 
   // Only animate a reported taxi if the two fixes match the SAME mapped
@@ -136,8 +135,7 @@
     }
   }
   function where(T,t,o){
-    if(T.example)return exampleAt(t,o);
-    const age=serverNow()-T.fix,expiry=T.source==='adsb.fi'?70:225;
+    const age=serverNow()-T.fix,expiry=(T.source||D?.source)==='adsb.lol'?225:70;
     if(!Number.isFinite(age)||age< -5||age>=expiry)return false;
     let {x,y,heading:hd,alt,ground,gs,vs,fix}=T;
     // Short playback buffer for our on-demand worker. The first report is
@@ -157,68 +155,6 @@
     Object.assign(o,{x,y,h:ground?0:Math.max(8,alt),ground,hd:hd??0,roll:0,pitch:0,fix,
       gs:gs??0,vs:vs??0,a:Math.min(1,(expiry-age)/10),live:true});
     return true;
-  }
-
-  // The explicitly selected airport demonstration is isolated from receiver
-  // data. One continuous turnaround along the centreline of runway 05, D, P,
-  // L10, the stand, G, P and B. Motion is timed by distance, including a
-  // flare, the landing roll, braking, the reversed pushback and rotation.
-  const example={example:true,hex:'demo',type:'A320',L:37.6,S:35.8,kind:'jet',
-    label:['Demo','Demo · Airbus A320'],tail:[21,118,111],lv:{s:[247,168,47]},eng:[21,118,111],ph:0};
-  let previousSecond=-1,demo=false,clock=0,paused=false,follow=false,pendingZoom=false,previousTick=0;
-  function phases(){
-    const {rwy,arr,stand,dep}=airport;
-    const exit=rwy.lengths[6],entry=rwy.lengths[3];
-    const landing=25,roll=2*(exit-225)/(67+8),taxi=landing+roll;
-    const gate=taxi+arr.length/8,park=gate+2*stand.length/8;
-    const push=park+9,back=push+stand.length/2.5;
-    const outbound=back+5,depart=outbound+2*dep.length/15;
-    const rotate=depart+2*1450/74,end=rotate+(rwy.length-entry-1450+1750)/74;
-    return {exit,entry,landing,roll,taxi,gate,park,push,back,outbound,depart,rotate,end};
-  }
-  function exampleAt(t,o){
-    const {rwy,arr,stand,dep}=airport;
-    const k=phases();
-    const section=(curve,d,v,h,pitch,phase)=>{
-      const [x,y]=curve.at(d);
-      let hd=curve.heading(d);
-      // Smooth the change in tangent where the taxiway joins the runway.
-      if(curve===arr && d<24)hd+=wrap(rwy.heading(k.exit)-hd)*(1-d/24);
-      if(curve===dep && dep.length-d<24)hd+=wrap(rwy.heading(k.entry)-hd)*(1-(dep.length-d)/24);
-      Object.assign(o,{x,y,h,ground:h===0,hd,roll:0,pitch,
-        gs:v/.514444,vs:0,a:Math.min(1,t/2,(k.end-t)/2),live:false,phase});
-      return true;
-    };
-    if(t<k.landing){
-      const left=(k.landing-t)*67;
-      return section(rwy,225-left,67,left<100?.00026*left*left:.052*(left-50),left<95?4:2,'landing');
-    }
-    if(t<k.taxi){
-      const s=t-k.landing,u=s/k.roll;
-      return section(rwy,225+s*(67-29.5*u),67-59*u,0,Math.max(0,4-s),'roll');
-    }
-    if(t<k.gate)return section(arr,(t-k.taxi)*8,8,0,0,'taxi');
-    if(t<k.park){
-      const u=(t-k.gate)/(k.park-k.gate);
-      return section(stand,stand.length*u*(2-u),8*(1-u),0,0,'taxi');
-    }
-    if(t<k.push)return section(stand,stand.length,0,0,0,'parked');
-    if(t<k.outbound){
-      const u=Math.min(1,(t-k.push)/(k.back-k.push));
-      return section(stand,stand.length*(1-u*u*(3-2*u)),15*u*(1-u),0,0,'push');
-    }
-    if(t<k.depart){
-      const u=(t-k.outbound)/(k.depart-k.outbound);
-      // Ramp up over the first 1/16 of the taxi, slow again at the threshold.
-      const f=u<.0625?8*u*u:u>.9375?.9375-8*(1-u)**2:u-.03125;
-      return section(dep,dep.length*f/.9375,Math.min(8,128*u,128*(1-u)),0,0,'taxiOut');
-    }
-    if(t<k.rotate){
-      const s=t-k.depart,v=74*s/(k.rotate-k.depart);
-      return section(rwy,k.entry+v*s/2,v,0,Math.max(0,(v-68)*1.5),'takeoff');
-    }
-    const d=(t-k.rotate)*74;
-    return section(rwy,k.entry+1450+d,74,d<200?d*d*.00038:.152*(d-100),10,'climb');
   }
 
   function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
@@ -488,8 +424,8 @@
     const bolt = AIR.storm > 0.5 && !STILL ? flash(NOW / 1000) : 0;
     const S = { ox, oy, s, q: snap ? 1 : q, n: N, halo: 1 + 0.8 * AIR.mist + 0.3 * AIR.rain }, m = 1800, xa = V.x0 - m, xb = V.x0 + V.cw / V.z + m, ya = V.y0 - m, yb = V.y0 + V.ch / V.z + 3000;
     let k = 0;
-    if (on && (demo||D)) for (const T of demo?[example]:D.ac) {
-      const o = O[k] || (O[k] = {}); if (!where(T, demo?clock:sim.t, o) || o.x < xa || o.x > xb || o.y < ya || o.y > yb) continue;
+    if (on && D) for (const T of D.ac) {
+      const o = O[k] || (O[k] = {}); if (!where(T, sim.t, o) || o.x < xa || o.x > xb || o.y < ya || o.y > yb) continue;
       if (snap) { o.x = Math.round(o.x); o.y = Math.round(o.y); }
       o.T = T; o.gear = o.h < 8 || (o.vs < -0.5 ? o.h < 600 : o.h < 45); k++;
     }
@@ -589,27 +525,16 @@
       tx.globalAlpha = o.a; tx.fillStyle = rgb(T.tail, 1); tx.beginPath(); tx.arc(x0 + (sm ? 8 : 11) * u, y, (sm ? 3 : 4) * u, 0, 7); tx.fill(); tx.strokeStyle = 'rgba(241,232,210,.7)'; tx.lineWidth = u; tx.stroke();
       tx.fillStyle = '#f1e8d2'; tx.fillText(txt, x0 + (sm ? 14 : 19) * u, y + 0.5 * u); tx.globalAlpha = 1;
     }
-    if(on&&D&&D.ac.length&&D.ac.some(t=>serverNow()-t.fix>=(t.source==="adsb.fi"?70:225))){D.ac=D.ac.filter(t=>where(t,sim.t,{}));refreshBoard();}
+    if(on&&D&&D.ac.length&&D.ac.some(t=>serverNow()-t.fix>=((t.source||D.source)==="adsb.lol"?225:70))){D.ac=D.ac.filter(t=>where(t,sim.t,{}));refreshBoard();}
     if (selHex && NOW - painted > 1000) { painted = NOW; paintNow(); }
     chip(ts, wx);
     if (!shown) { shown = true; for (const c of [nt, tp, air]) c.style.opacity = 1; }
-    pace = demo&&!paused ? 33 : (!STILL && (AIR.rain > 0.02 || AIR.storm > 0.5)) ? 0 : (on || shade) && !STILL ? 100 : 1000;
+    pace = (!STILL && (AIR.rain > 0.02 || AIR.storm > 0.5)) ? 0 : (on || shade) && !STILL ? 100 : 1000;
   }
   let pace = 0, drawnAt = -1e9, seenAt = '', nap = 0;
   function tick(now) {
     raf = 0; clearTimeout(nap);
     last = now; NOW = sim.wall == null ? now : sim.wall;
-    if(demo){
-      if(!paused && previousTick && !ui.flying()){
-        clock=Math.min(phases().end,clock+4*Math.min(.1,(now-previousTick)/1000));
-        if(clock===phases().end){
-          paused=true;controls();
-        }
-        if(follow){followPlane(pendingZoom);pendingZoom=false;}
-        if(Math.floor(clock)!==previousSecond){previousSecond=Math.floor(clock);controls();}
-      }
-      previousTick=now;
-    }
     if (D) sim.t = serverNow() - (D.delay ?? 0) - D.t0;
     const b = v.viewport.getBounds(true), at = `${b.x} ${b.y} ${b.width} ${v.container.clientWidth} ${v.container.clientHeight}`, moved = at !== seenAt;
     if (moved || NOW - drawnAt >= pace) { seenAt = at; drawnAt = NOW; draw(); }
@@ -804,13 +729,13 @@
   }
   function refreshBoard(){
     const board=document.getElementById('air-board');
-    if(!board||!on||demo)return;
+    if(!board||!on)return;
     const list=D?.ac.filter(T=>where(T,sim.t,{}))||[];
     const label=!D||D.refreshing?loc("Checking receivers…","અહેવાલો શોધી રહ્યા છીએ…"):
       D.unavailable?loc("Receivers unavailable","અહેવાલો ઉપલબ્ધ નથી"):
-      !list.length?loc("No aircraft positions received","વિમાનનાં સ્થાન મળ્યાં નથી"):
+      !list.length?loc("No recent positions over the city","વિમાનનાં સ્થાન મળ્યાં નથી"):
       loc("Reported positions","નોંધાયેલાં સ્થાનો")+" · "+list.length;
-    const stamp=D&&!D.refreshing&&!D.unavailable?'<time>'+fmt(D.built)+'</time>':'';
+    const stamp=D&&!D.refreshing&&!D.unavailable?'<time>'+fmt(D.built)+' IST</time>':'';
     const next=D&&!D.unavailable&&!D.refreshing&&D.every&&!list.length
       ?'<p>'+loc("Next check around ","આગામી તપાસ આશરે ")+fmt(D.built+D.every+1)+' IST</p>':'';
     const credit=dock.querySelector('[data-fi-credit]');
@@ -818,104 +743,40 @@
     board.innerHTML='<p class="transit-note"><span>'+label+'</span>'+stamp+'</p>'+next+list.map(T=>
       '<button class="transit-row" data-plane="'+esc(T.hex)+'"><b>'+esc(T.label[0])+'</b><span>'+status(T)+'</span><small>'+fmt(T.fix)+'</small></button>').join('');
   }
-  function updatePlay(){
-    const btn=dock.querySelector('[data-air-play]');
-    if(!btn)return;
-    btn.disabled=!airport&&!airportError;
-    btn.textContent=airportError?loc("Retry airport map","ફરી પ્રયાસ કરો"):
-      !airport?loc("Loading runway…","રનવે લોડ થાય છે…"):
-      loc("▶  Play airport simulation","▶  એરપોર્ટ સિમ્યુલેશન જુઓ");
-  }
-  function phaseName(id){
-    const names={
-      landing:["Final approach","ઉતરાણની તૈયારી"],roll:["Landing roll","ઉતરાણ"],
-      taxi:["Taxi to stand","સ્ટેન્ડ તરફ"],parked:["At the stand","સ્ટેન્ડ પર"],
-      push:["Pushback","પાછળ ખસે છે"],taxiOut:["Taxi to runway","રનવે તરફ"],
-      takeoff:["Takeoff roll","ટેકઓફ"],climb:["Climb","ચઢાણ"]
-    };
-    return loc(...names[id]);
-  }
-  function controls(){
-    if(!demo)return;
-    const box=dock.querySelector('#demo-phase');
-    if(!box)return;
-    const o={};exampleAt(clock,o);
-    const stage=phaseName(o.phase);
-    if(box.textContent!==stage)box.textContent=stage;
-    const button=dock.querySelector('[data-air-pause]');
-    button.textContent=clock>=phases().end?loc('↻ Replay','↻ ફરી જુઓ'):paused?loc("▶ Play","▶ જુઓ"):loc("Ⅱ Pause","Ⅱ રોકો");
-    dock.querySelector('[data-air-follow]').setAttribute('aria-pressed',String(follow));
-    dock.querySelectorAll('[data-stage]').forEach(el=>{
-      const active=({roll:'landing',taxiOut:'push',climb:'takeoff',parked:'taxi'})[o.phase]||o.phase;
-      el.setAttribute('aria-pressed',String(el.dataset.stage===active));
-    });
-  }
+  const radarEmbed = `<iframe src="https://avioadsb.org/embed/map?lat=23.077&amp;lon=72.635&amp;zoom=8&amp;accent=11675f&amp;compact=1"
+  width="100%" height="275" style="border:0;max-width:100%"
+  title="Live flight tracker map by AvioADSB" loading="lazy"
+  referrerpolicy="strict-origin-when-cross-origin"></iframe>`;
   function airportPanel(){
     const close='<button type="button" class="icon-btn" data-act="close" aria-label="'+loc("Close","બંધ કરો")+'">'+ui.icon("x")+'</button></div>';
     const title='<div class="dock-h"><h2>'+loc("Ahmedabad airport","અમદાવાદ એરપોર્ટ")+'<span>AMD · ';
-    if(demo){
-      example.label=[loc('Simulation','સિમ્યુલેશન'),loc('Simulation · A320','સિમ્યુલેશન · A320')];
-      ui.dock('airport',title+loc("Simulation · Runway 05","સિમ્યુલેશન · રનવે ૦૫")+'</span></h2>'+close+
-        '<div class="dock-body transit-panel"><div class="transit-tabs">'+
-        ['landing','taxi','push','takeoff'].map((id,i)=>'<button data-stage="'+id+'">'+loc(['Land','Taxi','Push','Fly'][i],['ઉતરો','ટેક્સી','પુશ','ઊડો'][i])+'</button>').join('')+
-        '</div><p class="transit-note"><b id="demo-phase"></b><span>A320 · 4×</span></p>'+
-        '<div class="transit-tabs"><button data-air-pause></button><button data-air-follow>'+loc('Follow','સાથે ચાલો')+'</button></div>'+
-        '<p style="margin-top:10px">'+loc("An illustrated flight on the mapped runway and taxiways. No live traffic is shown.","નકશાના રનવે અને ટેક્સીવે પર ઉદાહરણરૂપ ઉડાન. જીવંત ટ્રાફિક દેખાતો નથી.")+'</p>'+
-        '<button class="transit-back" data-air-return>'+loc("‹ Back to aircraft reports","‹ વિમાનોના અહેવાલ પર પાછા જાઓ")+'</button></div>');
-      controls();return;
-    }
     ui.dock('airport',title+loc("Aircraft reports","વિમાનોના અહેવાલ")+'</span></h2>'+close+
-      '<div class="dock-body transit-panel"><div class="flight-links">'+
+      '<div class="dock-body transit-panel"><div id="air-board" aria-live="polite"></div>'+
+      '<div class="flight-links">'+
       '<a class="transit-link" target="_blank" rel="noopener" href="'+airportURL+'?flightType=A">'+loc("Arrivals ↗","આગમન ↗")+'</a>'+
       '<a class="transit-link" target="_blank" rel="noopener" href="'+airportURL+'?flightType=D">'+loc("Departures ↗","પ્રસ્થાન ↗")+'</a></div>'+
-      '<div id="air-board" aria-live="polite"></div>'+
-      '<button class="transit-link" style="width:100%;border:none;cursor:pointer;background:#a1e5ca;font-family:inherit" data-air-play></button>'+
-      '<p>'+loc("Receivers can miss aircraft, especially on the ground. Movement uses observations with a 30-second delay. Isolated reports stay still. Check the airport boards for flight status.","જમીન પરનાં બધાં વિમાનોની માહિતી મળતી નથી. અહેવાલો વચ્ચેની ગતિ ૩૦ સેકન્ડ મોડી દેખાય છે. એક જ અહેવાલ હોય તો વિમાન સ્થિર રહે છે. ફ્લાઇટની સ્થિતિ માટે એરપોર્ટની યાદી જુઓ.")+'</p>'+
-      '<small>IST · <span data-fi-credit hidden><a target="_blank" rel="noopener" href="https://adsb.fi/">adsb.fi</a> · </span><a target="_blank" rel="noopener" href="https://www.adsb.lol/">adsb.lol</a> (ODbL)</small></div>');
-    updatePlay();refreshBoard();
+      '<button type="button" data-radar aria-expanded="false" aria-controls="regional-radar">'+loc('Regional flights · AvioADSB','આસપાસનાં વિમાનો · AvioADSB')+'</button>'+
+      '<div id="regional-radar" hidden></div>'+
+      '<p class="air-hint">'+loc("Only received positions appear here. Ground coverage can be limited. Motion between reports plays 30 seconds behind. A single report stays still.","મળેલા અહેવાલો જ દેખાય છે. જમીન પરની માહિતી અધૂરી હોઈ શકે છે. બે અહેવાલ વચ્ચેની ગતિ ૩૦ સેકન્ડ મોડી દેખાય છે. એક જ અહેવાલ હોય તો વિમાન સ્થિર રહે છે.")+'</p>'+
+      '<div class="air-credit"><small>IST · <span data-fi-credit hidden><a target="_blank" rel="noopener" href="https://adsb.fi/">adsb.fi</a> · </span><a target="_blank" rel="noopener" href="https://www.adsb.lol/">adsb.lol</a> (ODbL)</small>'+
+      '<a target="_blank" rel="noopener" href="https://www.flightaware.com/live/airport/VAAH">FlightAware ↗</a>'+
+      '<a target="_blank" rel="noopener" href="https://www.flightradar24.com/data/airports/134/ahmedabad-international-airport">Flightradar24 ↗</a></div></div>');
+    refreshBoard();
   }
   function airportView(){
     const [x,y]=paApp.ll2px(72.6344,23.0772);
     ui.fly(x,y,Math.min(innerWidth/2450,innerHeight/(innerWidth<760?6800:4250)));
   }
-  function followPlane(zoom=false){
-    const o={};
-    exampleAt(clock,o);
-    const pt=paApp.toVp(o.x,o.y-squeeze(o.h)*LIFT);
-    const w=v.container.clientWidth,h=v.container.clientHeight;
-    const r=dock.getBoundingClientRect(),small=w<=760;
-    const cx=small?w/2:(w+r.right)/2,cy=small?(r.top+100)/2:h/2;
-    if(zoom){
-      v.viewport.zoomTo(Math.max(1.5,Math.min(2.35,w/360))*32768/w,null,true);
-    }
-    const scale=w*v.viewport.getZoom(true);
-    pt.x-=(cx-w/2)/scale;pt.y-=(cy-h/2)/scale;
-    v.viewport.panTo(pt,true);
-  }
-  function startStage(id){
-    const k=phases();
-    clock=({landing:k.landing-6,taxi:k.taxi+2,push:k.push,takeoff:k.depart+18})[id];
-    previousTick=0;paused=false;follow=true;
-    pendingZoom=ui.flying();controls();followPlane(true);pace=0;wake();
-  }
-  function stopFollowing(){
-    if(demo&&follow){follow=false;controls();}
-  }
-  for(const e of ['canvas-drag','canvas-scroll','canvas-pinch'])v.addHandler(e,stopFollowing);
   dock.addEventListener('click',e=>{
     const btn=e.target.closest('button');
     if(!btn||!on)return;
-    if(btn.hasAttribute('data-air-play')){
-      if(!airport){getAirport();return;}
-      clearTimeout(timer);closeCard();demo=true;airportPanel();startStage('landing');return;
-    }
-    if(btn.hasAttribute('data-air-return')){
-      demo=follow=false;airportPanel();airportView();load();pace=0;wake();return;
-    }
-    if(demo){
-      if(btn.dataset.stage)startStage(btn.dataset.stage);
-      if(btn.hasAttribute('data-air-pause')){if(clock>=phases().end)return startStage('landing');paused=!paused;previousTick=0;controls();pace=0;wake();}
-      if(btn.hasAttribute('data-air-follow')){follow=!follow;if(follow)followPlane(true);controls();}
+    if(btn.hasAttribute('data-radar')){
+      const area=dock.querySelector('#regional-radar');
+      const open=area.hidden;
+      area.hidden=!open;
+      btn.setAttribute('aria-expanded',String(open));
+      area.innerHTML=open?radarEmbed:'';
+      if(open)btn.scrollIntoView({block:'start'});
       return;
     }
     if(!btn.dataset.plane||!D)return;
@@ -927,7 +788,7 @@
   });
   async function load() {
     clearTimeout(timer);
-    if(document.hidden||demo)return;
+    if(document.hidden)return;
     const sent=Date.now()/1000, planes=on, n=++asks;
     try{
       const r=await fetch(planes?SRC:SRC+'?sky=1',{cache:'no-store',signal:AbortSignal.timeout(14000)});
@@ -938,7 +799,8 @@
       off=served-(sent+Date.now()/1000)/2;
       WX=a.wx?.length?{obs:a.wx}:null;
       if(planes){
-        if(!['adsb.lol','adsb.fi'].includes(a.source)||!Array.isArray(a.ac))throw Error('unknown source');
+        if(!['adsb.lol','adsb.fi','readsb'].includes(a.source)||!Array.isArray(a.ac))throw Error('unknown source');
+        if(!airport)getAirport();
         dress(a); prep(a); D=a;
         if(selHex && !D.ac.some(t=>t.hex===selHex))closeCard();
       }
@@ -948,11 +810,11 @@
     }
     if(n!==asks)return;
     refreshBoard();pace=0;wake();
-    const wait=planes?(D.refreshing?4:D.unavailable?30:Math.max(8,D.built+(D.every||12)+1-serverNow())):SKY_S;
+    const wait=planes?(D.refreshing?4:D.unavailable?30:Math.max(4,Math.min(D.every||12,D.built+(D.every||12)+.25-serverNow()))):SKY_S;
     if(!document.hidden)timer=setTimeout(load,wait*1000);
   }
   function show(yes){
-    demo=follow=false;on=yes;cv.hidden=!yes;pace=0;wake();
+    on=yes;cv.hidden=!yes;pace=0;wake();
     document.querySelector('[data-tool=flights]').setAttribute('aria-pressed',String(on));
     closeCard();D=null;HIT=null;
     if(on){
@@ -967,7 +829,11 @@
   window.addEventListener('pa-lang-change',()=>{air.key=null;if(on)airportPanel();wake();});
   document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else load();});
   cv.hidden = true; for (const c of [nt, tp, air]) { c.style.opacity = 0; c.style.transition = 'opacity .8s'; }
-  load(); wake();
+  if(new URLSearchParams(location.search).get("flights")==="1"){
+    if(window.paApp?.data && v.isOpen())show(true);
+    else window.addEventListener("pa-ready",()=>show(true),{once:true});
+  }else load();
+  wake();
 
   window.icFlights = {
     toggle() { show(!on); return on; },
@@ -977,14 +843,12 @@
       if (!on || !HIT) return false;
       let T = (HIT.labels.find(L => p.x >= L.b[0] && p.x <= L.b[2] && p.y >= L.b[1] && p.y <= L.b[3]) || {}).T, bd = Infinity;
       if (!T) for (const P of HIT.planes) { const d = Math.hypot(p.x - P.X, p.y - P.Y); if (d < P.R && d < bd) { T = P.T; bd = d; } }
-      if(demo){if(T?.example){follow=true;followPlane(true);controls();return true;}return false;}
       if(T&&!where(T,sim.t,{}))T=null;
       if (!T) { if (selHex) closeCard(); return false; }
       choose(T); return true;
     },
     leave() { if (!selHex) return false; closeCard(); return true; },
     get hit() { return HIT; },
-    get simulation(){return demo?{clock,paused,follow,phases:phases()}:null;},
     sim, get data() { return D; }, where, light, weather, air: AIR,
   };
 })();

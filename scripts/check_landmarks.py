@@ -64,7 +64,7 @@ def compare_scales(browser, base):
         score = page.evaluate(
             """async ([x,y])=>{
           const col=Math.floor(x/256),row=Math.floor(y/256);
-          const asset='/overview/15/'+(16+Math.floor(col/4))+'_'+(8+Math.floor(row/4))+'.webp?v=11';
+          const asset='/overview/15/'+(16+Math.floor(col/4))+'_'+(8+Math.floor(row/4))+'.webp?v=12';
           const img=await createImageBitmap(await (await fetch(asset)).blob());
           const tile=await renderTile(16,col,row,true);
           const ctx=new OffscreenCanvas(128,128).getContext('2d',{willReadFrequently:true});
