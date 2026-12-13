@@ -1113,3 +1113,40 @@ body:has(:is(#metro-card,#bus-card,#flight-card):not([hidden])) .explore {z-inde
   #gallery .step {margin-left:auto}
   #gallery [data-gallery=close] {width:34px;height:34px;top:8px;right:8px}
 }
+
+/* The overview now shares the atlas projection and aspect ratio. */
+.mini {width:172px;height:91px;padding:5px}
+.mini-n svg {transform:rotate(-63deg)}
+.mini polygon {stroke:#ffca65}
+#bus-layer {position:absolute;inset:0;width:100%;height:100%;pointer-events:none;image-rendering:auto}
+.transit-panel {font-size:14px}
+.transit-tabs {display:flex;gap:5px;background:#081f223d;border-radius:12px;padding:4px}
+.transit-tabs button,.transit-back,.transit-row {font:inherit;cursor:pointer;color:inherit;background:none;border:none}
+.transit-tabs button {padding:9px;flex:1;border-radius:9px}
+.transit-tabs button[aria-pressed=true] {background:#ffbd5a;color:#113b36;font-weight:600}
+.transit-back {color:#ffca65;padding:9px 0}
+.transit-link {display:block;text-align:center;border-radius:10px;padding:12px 6px;background:#f6bd63;color:#163632!important;text-decoration:none;font-weight:600;margin-bottom:12px}
+.transit-find {display:block;margin:12px 0;width:100%;border:1px solid #fff5;border-radius:10px;color:white;background:#13312ee0;padding:11px 12px;font:inherit;font-size:16px}
+.transit-find::placeholder {color:#dfdecc}
+#transit-info,.transit-note {display:flex;justify-content:space-between;font-size:12px;gap:4px;color:#ffd086;margin:10px 0;flex-wrap:wrap}
+.transit-row {display:flex;align-items:center;text-align:left;width:100%;gap:10px;padding:12px 2px;border-top:1px solid #ffffff22}
+.transit-row span {flex:1;font-size:13px}
+.transit-row b {border-radius:7px;padding:6px;min-width:46px;text-align:center;background:#11665e;color:white}
+.transit-row.AMTS b {background:#ab3b34}
+.transit-row.train b {background:#745483}
+.transit-row small {font-size:11px;color:#d3d9be}
+.transit-row:hover,.transit-row.selected {background:#ffffff13}
+@media(max-width:760px){.dock:is([data-mode=bus],[data-mode=rail],[data-mode=airport]){max-height:45dvh}}
+.transit-view .pin,body:has(.dock[data-mode=airport]) .pin {visibility:hidden;pointer-events:none}
+@media(max-width:760px) {
+  .transit-panel {font-size:13px;line-height:1.35}
+  .transit-panel p {margin:0 0 8px}
+  .transit-panel .transit-find {margin:7px 0;padding:8px 10px}
+  .dock:is([data-mode=bus],[data-mode=rail],[data-mode=airport]) .dock-h {padding:9px 14px}
+}
+@media(max-width:760px){
+  body.dock-open:has(.dock[data-mode=airport]) #flight-card {
+    visibility:visible;bottom:calc(45dvh + 95px)!important;left:12px;right:12px;
+    width:auto;padding:9px 12px;
+  }
+}

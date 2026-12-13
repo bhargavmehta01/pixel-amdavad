@@ -1,0 +1,83 @@
+"""Browser regression checks using controlled reports and intentional feed outages."""
+import json
+import time
+import sys
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+base=sys.argv[1].rstrip('/')+'/'
+network=json.loads((Path(__file__).resolve().parents[1]/'web/public/corridors.json').read_text())
+route=network['routes']['2945']
+run=max(route[3],key=len)
+x,y=network['points'][run[len(run)//2]]
+
+def exercise(browser,w):
+    p=browser.new_page(viewport={'width':w,'height':840},device_scale_factor=2,has_touch=w<500,reduced_motion='reduce')
+    p.set_default_timeout(20000)
+    errors=[]
+    p.on('pageerror',lambda e:errors.append(str(e)))
+    def buses(r):
+        t=time.time()
+        good=dict(id='test',name=route[0],route='2945',fix=t-5,x=x,y=y,next='Example')
+        r.fulfill(json={'issued':t,'buses':[good,dict(good,id='stale',fix=t-360),
+            dict(good,id='wrong',name='Wrong'),dict(good,id='too far',x=48500,y=23000),
+            dict(good,id='future',fix=t+800)]})
+    def sky(r):
+        t=time.time()
+        good=dict(hex='123acd',cs='TEST01',gs=0,ground=True,heading=50,alt=0,fix=t-10,x=19051,y=3608,type='A320')
+        fields=[good,dict(good,hex='541abc',cs='TEST02',ground=False,x=18890,y=3800,alt=1030,gs=179,vs=-4),
+                dict(good,hex='555555',cs='OLD',fix=t-300)]
+        r.fulfill(json={'served':t,'answer':dict(ac=fields,source='adsb.lol',built=t,t0=t,delay=0,wx=[])})
+    p.route('**/api/buses',buses)
+    p.route('**/api/flights',sky)
+    p.goto(base+'?lat=23.01857&lng=72.52015&zoom=1.12',wait_until='domcontentloaded')
+    p.wait_for_function('window.paApp?.data && viewer.world.getItemCount()===3')
+    for x0,y0 in [(72.464,23.03),(72.66,22.995),(72.68555,23.15335),(72.4937,23.0799)]:
+        p.evaluate('([x,y])=>paApp.flyTo(...paApp.ll2px(x,y),42,true)',[x0,y0])
+        p.wait_for_timeout(300)
+        p.wait_for_function('viewer.world.getItemAt(0).getFullyLoaded()')
+        assert abs(p.evaluate('paApp.px2ll(...Object.values(paApp.fromVp(viewer.viewport.getCenter(true))))[0]')-x0)<.0001
+    def click(q):
+        a=p.locator(q).first
+        a.tap() if w<500 else a.click()
+    p.keyboard.press('b')
+    p.wait_for_function('icBus.reports.length>0')
+    assert p.evaluate('icBus.reports.map(r=>[r.id,r.offset])')==[['test',0]]
+    click('[data-agency="AJL"]')
+    click('[data-route="2945"]')
+    click('[data-bus="test"]')
+    p.wait_for_function('viewer.world.getItemAt(2).getFullyLoaded()')
+    assert p.evaluate('document.querySelector("#bus-layer").width')==2*w
+    assert p.evaluate('viewer.world.getItemAt(2).getOpacity()')==1
+    p.keyboard.press('r')
+    click('[data-station="ADI"]')
+    assert p.locator('[data-station]').count()>=30
+    assert not p.evaluate('icBus.on')
+    p.keyboard.press('t')
+    p.wait_for_selector('[data-plane="123acd"]')
+    assert p.locator('[data-plane]').count()==2
+    click('[data-plane="123acd"]')
+    p.wait_for_function('icFlights.hit.planes.length>0')
+    assert p.evaluate("""()=>{const o={},a=icFlights.data.ac[0];return icFlights.where(a,120,o)&&o.x===a.x&&o.y===a.y&&o.h===0}""")
+    click('[data-plane="541abc"]')
+    assert p.locator('#flight-card').is_visible()
+    assert p.locator('.fc-now').inner_text().startswith('Descending')
+    click('.dock [data-act=close]')
+    p.wait_for_function('!icFlights.on')
+    p.route('**/api/flights',lambda r:r.abort())
+    p.route('**/api/buses',lambda r:r.abort())
+    p.keyboard.press('t')
+    p.wait_for_function('icFlights.data?.unavailable')
+    assert p.locator('[data-plane]').count()==0
+    p.keyboard.press('b')
+    p.wait_for_function('document.querySelector("#transit-info")?.textContent.includes("unavailable")')
+    assert not p.evaluate('icBus.reports.length')
+    assert p.locator('[data-route]').count()>0
+    assert not errors,errors
+    print(f'Passed {w}px: outskirts, road snapping, bad GPS, rail, ground/air reports and network outages')
+    p.close()
+
+with sync_playwright() as pw:
+    b=pw.chromium.launch(channel='chrome',headless=True)
+    for width in (390,1360):exercise(b,width)
+    b.close()

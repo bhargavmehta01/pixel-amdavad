@@ -1,11 +1,4 @@
-/**
- * Pixel Amdavad — Cloudflare Worker Backend
- * Serves versioned app UI assets + edge-caches 32K DZI WebP tiles, GTFS bus chunks,
- * curved Metro data, and airport lights/streets from GitHub Raw;
- * persists visitor presence, memory pins, map reports & live flight fixes in D1;
- * serves Pixel Chennai-compatible /api/flights with VAAH METAR + OpenSky + SVPI Runway 05/23 ops.
- */
-
+/** Aapdu Amdavad · Worker assets, community features and observed transit feeds. */
 const GH_PAGES_BASE = "https://bhargavmehta01.github.io/pixel-amdavad";
 const GH_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/82ba44930fe84a1fc62b09799e3d4a1069a836fd/site-tiles";
 const GH_WEB_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/82ba44930fe84a1fc62b09799e3d4a1069a836fd/web/public";
@@ -317,7 +310,7 @@ async function getVaahWeather(env, nowSec) {
     }
   } catch {}
 
-  let wxList = [[nowSec - 300, 27, 15, 40, 6, null, 10000, "", 1]];
+  let wxList = [];
   try {
     const res = await fetch("https://aviationweather.gov/api/data/metar?ids=VAAH&format=json", {
       headers: { "user-agent": "PixelAmdavad/2.0" },
@@ -348,240 +341,99 @@ const SIZE_MAP = {
   DH8D: [32.8, 28.4, "prop"], CL60: [20.9, 19.6, "biz"], GLF5: [29.4, 28.5, "biz"],
 };
 
-function guessTypeForCs(cs) {
-  const p = (cs || "").slice(0, 3);
-  if (p === "UAE" || p === "ETH") return "B77W";
-  if (p === "QTR" || p === "SIA" || p === "ETD") return "B788";
-  if (p === "AKJ" || p === "SEJ" || p === "FDB") return "B38M";
-  if (p === "LLR") return "AT76";
-  return "A20N";
+const clean = s => typeof s === "string" ? s.trim().slice(0,60) : "";
+const inMap = (x,y) => x>=-16384 && y>=-8192 && x<49152 && y<24576;
+const seconds = () => Math.floor(Date.now()/1000);
+
+async function upstream(url, env) {
+  const headers={"Accept":"application/json","User-Agent":"AapduAmdavad/1.0 (https://amdavad.mehtaghar.com)"};
+  if(url.startsWith("https://api.adsb.lol/") && env.ADSB_LOL_KEY)headers["x-api-key"]=env.ADSB_LOL_KEY;
+  const response=await fetch(url,{headers,signal:AbortSignal.timeout(6500)});
+  if(!response.ok)throw Error("upstream "+response.status);
+  return response.json();
 }
 
-async function pollOpenSky(env, nowSec) {
-  try {
-    const meta = await env.DB.prepare("SELECT updated_at FROM flight_meta WHERE key = 'opensky_poll'").first();
-    if (meta && nowSec - Number(meta.updated_at) < 35) return;
-  } catch {}
-
-  try {
-    const res = await fetch(
-      "https://opensky-network.org/api/states/all?lamin=22.6&lomin=72.1&lamax=23.5&lomax=73.1",
-      { headers: { "user-agent": "PixelAmdavad/2.0" }, signal: AbortSignal.timeout(4500) }
-    );
-    if (!res.ok) return;
-    const data = await res.json();
-    const states = Array.isArray(data.states) ? data.states : [];
-    const stmts = [
-      env.DB.prepare("INSERT OR REPLACE INTO flight_meta (key, val, updated_at) VALUES ('opensky_poll', '1', ?1)").bind(nowSec),
-      env.DB.prepare("DELETE FROM flight_fixes WHERE ts < ?1").bind(nowSec - 720),
-    ];
-    for (const s of states.slice(0, 24)) {
-      const hex = String(s[0] || "").trim().toLowerCase();
-      const lon = s[5], lat = s[6];
-      if (!hex || !Number.isFinite(lon) || !Number.isFinite(lat)) continue;
-      const [px, py] = llToPx(lon, lat);
-      const cs = String(s[1] || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-      const altM = s[8] ? 0 : Math.max(0, Number.isFinite(s[13]) ? s[13] : Number.isFinite(s[7]) ? s[7] : 800);
-      const gsKt = Number.isFinite(s[9]) ? s[9] * 1.94384 : 180;
-      const trk = Number.isFinite(s[10]) ? s[10] : 45;
-      const gnd = s[8] ? 1 : 0;
-      const ts = Number.isFinite(s[3]) ? Number(s[3]) : nowSec;
-      const acType = guessTypeForCs(cs);
-      stmts.push(
-        env.DB.prepare(
-          "INSERT OR REPLACE INTO flight_fixes (hex, ts, x, y, alt, gs, track, on_ground, cs, reg, ac_type) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,'',?10)"
-        ).bind(hex, ts, Number(px.toFixed(1)), Number(py.toFixed(1)), Number(altM.toFixed(1)), Number(gsKt.toFixed(1)), Number(trk.toFixed(1)), gnd, cs, acType)
-      );
+// A single fixed cache key per data centre. Never forward arbitrary user input.
+async function handleBuses(url,env,ctx) {
+  const key=new Request(url.origin+"/api/buses");
+  const cache=caches.default;
+  const cached=await cache.match(key);
+  if(cached)return cached;
+  try{
+    const base="https://maps.reclaim.city/amts/rt/";
+    const [feed,extra]=await Promise.all([upstream(base+"vehicle_positions.json",env),
+      upstream(base+"vehicles_info.json",env).catch(()=>null)]);
+    const t=seconds(), issued=Number(feed.header?.timestamp);
+    if(!Number.isFinite(issued)||issued<t-180||issued>t+30||!Array.isArray(feed.entity))throw Error("stale feed");
+    const details=Math.abs(extra?.t-issued)<45?extra.v:null;
+    const buses=[];
+    for(const {vehicle:b} of feed.entity){
+      const fix=Number(b?.timestamp), pos=b?.position;
+      if(!Number.isFinite(fix)||fix>t+5||fix<t-180||!Number.isFinite(pos?.latitude)||!Number.isFinite(pos.longitude))continue;
+      const [x,y]=llToPx(pos.longitude,pos.latitude);
+      if(!inMap(x,y))continue;
+      const id=clean(b.vehicle?.id), info=details?.[id];
+      const route=clean(b.trip?.routeId);
+      if(!id||(!route&&!info?.route))continue;
+      buses.push({id,route,name:clean(info?.route),next:clean(info?.next_stop),fix,
+        x:+x.toFixed(2),y:+y.toFixed(2),bearing:Number.isFinite(pos.bearing)?pos.bearing:null});
     }
-    await env.DB.batch(stmts);
-  } catch (err) {
-    logEvent("opensky_poll_warn", { error: String(err) });
+    const response=jsonRes({issued,buses,version:feed.header.feedVersion},200,{"cache-control":"public,max-age=15"});
+    ctx.waitUntil(cache.put(key,response.clone()));
+    return response;
+  }catch(error){
+    logEvent("bus_feed_unavailable",{error:String(error)});
+    return jsonRes({unavailable:true,buses:[]},503);
   }
 }
 
-// Convert ground metre displacement along heading hdgDeg (CW from North) into pixel displacement at K=1.0
-function movePx(x0, y0, distM, hdgDeg) {
-  const r = (hdgDeg * Math.PI) / 180;
-  const de = distM * Math.sin(r);
-  const dn = distM * Math.cos(r);
-  return [x0 + (de - dn), y0 - 0.5 * (de + dn)];
+// ADSB.lol's public tier is 500 calls/day. Use an atomic, global interval
+// across all visitors and all Cloudflare locations, including failed requests.
+async function aircraft(env,now){
+  const db=env.DB;
+  const key='adsb_lol_v1';
+  const previous=await db.prepare("SELECT val,updated_at FROM flight_meta WHERE key=?1").bind(key).first();
+  if(previous && now-previous.updated_at<185)return JSON.parse(previous.val);
+  const acquired=await db.prepare(
+    "INSERT INTO flight_meta(key,val,updated_at) VALUES(?1,'null',?2) ON CONFLICT(key) DO UPDATE SET updated_at=?2 WHERE flight_meta.updated_at<=?3"
+  ).bind(key,now,now-185).run();
+  if(!acquired.meta.changes)return null;
+  const raw=await upstream("https://api.adsb.lol/v2/point/23.077/72.635/16",env);
+  const timestamp=raw.now>1e11?raw.now/1000:raw.now;
+  if(!Array.isArray(raw.ac)||!Number.isFinite(timestamp)||Math.abs(timestamp-now)>45)throw Error("invalid aircraft feed");
+  const ac=[];
+  for(const a of raw.ac){
+    if(!Number.isFinite(a.lat)||!Number.isFinite(a.lon)||!Number.isFinite(a.seen_pos)||a.seen_pos<0||a.seen_pos>45)continue;
+    const hex=clean(a.hex);
+    if(!/^[0-9a-f]{6}$/i.test(hex)||/^C/.test(a.category||"")||a.t==="TWR")continue;
+    const [x,y]=llToPx(a.lon,a.lat);
+    if(!inMap(x,y))continue;
+    const ground=a.alt_baro==="ground",ft=a.alt_geom??a.alt_baro;
+    if(ground && (a.lon<72.613||a.lon>72.658||a.lat<23.059||a.lat>23.098))continue;
+    if(!ground&&!Number.isFinite(ft))continue;
+    const type=clean(a.t),gs=Number.isFinite(a.gs)?a.gs:null;
+    const heading=[a.track,a.true_heading,a.mag_heading].find(Number.isFinite);
+    const rate=a.geom_rate??a.baro_rate;
+    ac.push({hex,cs:clean(a.flight)||hex.toUpperCase(),type,r:clean(a.r),sz:SIZE_MAP[type],
+      fix:Math.min(seconds(),timestamp-a.seen_pos),x,y,ground,gs,heading,
+      vs:Number.isFinite(rate)?rate*.00508:null,alt:ground?0:ft*.3048});
+  }
+  const snapshot={ac,built:now};
+  await db.prepare("UPDATE flight_meta SET val=?1 WHERE key=?2 AND updated_at=?3")
+    .bind(JSON.stringify(snapshot),key,now).run();
+  return snapshot;
 }
 
-// SVPI Airport (VAAH / AMD) real OSM runway 05/23 & Apron 1/2/3 movements
-// RWY 05 threshold = [18994, 4862], RWY 23 threshold = [19050, 2381], heading = 045.6 deg, len = 3510 m
-function evalSvpiOp(spec, unixTs) {
-  const cyc = ((unixTs % spec.period) + spec.period) % spec.period;
-  const rwyX0 = 18994, rwyY0 = 4862, hdg = 45.6;
-  if (spec.mode === "arr") {
-    // 0..115s: final approach (-6800m -> +650m TDZ); 115..145s: rollout (+650 -> +2300m); 145..210s: taxi onto parallel apron twy; 210..360s: parked at gate
-    if (cyc < 115) {
-      const f = cyc / 115;
-      const dist = -6800 + f * 7450;
-      const [x, y] = movePx(rwyX0, rwyY0, dist, hdg);
-      const alt = Math.max(2, (1 - f) * 420);
-      return [x, y, alt, 148 - f * 22, hdg, 0];
-    }
-    if (cyc < 145) {
-      const f = (cyc - 115) / 30;
-      const e = 1 - Math.pow(1 - f, 2);
-      const [x, y] = movePx(rwyX0, rwyY0, 650 + e * 1650, hdg);
-      return [x, y, 0, Math.round(126 * (1 - f * 0.85)), hdg, 1];
-    }
-    if (cyc < 205) {
-      const f = (cyc - 145) / 60;
-      const [sx, sy] = movePx(rwyX0, rwyY0, 2300, hdg);
-      const mx = spec.gate[0] + 150, my = spec.gate[1] - 60;
-      const x = f < 0.4 ? sx + (mx - sx) * (f / 0.4) : mx + (spec.gate[0] - mx) * ((f - 0.4) / 0.6);
-      const y = f < 0.4 ? sy + (my - sy) * (f / 0.4) : my + (spec.gate[1] - my) * ((f - 0.4) / 0.6);
-      return [x, y, 0, 14, f < 0.4 ? 225 : 295, 1];
-    }
-    return [spec.gate[0], spec.gate[1], 0, 0, 315, 1];
-  }
-  // mode === 'dep': 0..55s parked at gate; 55..115s push & taxi to RWY 05 threshold; 115..148s takeoff roll; 148..280s initial climb out on 046°
-  if (cyc < 55) {
-    return [spec.gate[0], spec.gate[1], 0, 0, 315, 1];
-  }
-  if (cyc < 115) {
-    const f = (cyc - 55) / 60;
-    const mx = spec.gate[0] + 380, my = spec.gate[1] + 90;
-    const x = f < 0.5 ? spec.gate[0] + (mx - spec.gate[0]) * (f * 2) : mx + (rwyX0 - mx) * ((f - 0.5) * 2);
-    const y = f < 0.5 ? spec.gate[1] + (my - spec.gate[1]) * (f * 2) : my + (rwyY0 - my) * ((f - 0.5) * 2);
-    return [x, y, 0, 15, f < 0.5 ? 135 : 46, 1];
-  }
-  if (cyc < 148) {
-    const f = (cyc - 115) / 33;
-    const dist = f * f * 1850;
-    const [x, y] = movePx(rwyX0, rwyY0, dist, hdg);
-    return [x, y, 0, Math.round(15 + f * 138), hdg, 1];
-  }
-  const f = (cyc - 148) / 132;
-  const dist = 1850 + f * 7800;
-  const [x, y] = movePx(rwyX0, rwyY0, dist, hdg);
-  const alt = 12 + f * 620;
-  return [x, y, alt, 155 + f * 95, hdg, 0];
-}
-
-function buildSvpiTraffic(t0, nowSec) {
-  const specs = [
-    { hex: "amd001", cs: "IGO6421", r: "VT-IZK", type: "A20N", way: "arr", route: ["DEL", "Delhi", "AMD", "Ahmedabad"], gate: [17999, 4753], period: 320, shift: 15, mode: "arr" },
-    { hex: "amd002", cs: "AIC018",  r: "VT-ANO", type: "B788", way: "dep", route: ["AMD", "Ahmedabad", "LHR", "London"], gate: [18066, 4752], period: 300, shift: 95, mode: "dep" },
-    { hex: "amd003", cs: "AKJ1354", r: "VT-YAR", type: "B38M", way: "arr", route: ["BOM", "Mumbai", "AMD", "Ahmedabad"], gate: [17312, 4741], period: 360, shift: 210, mode: "arr" },
-    { hex: "amd004", cs: "UAE539",  r: "A6-EPU", type: "B77W", way: "dep", route: ["AMD", "Ahmedabad", "DXB", "Dubai"], gate: [17246, 4741], period: 340, shift: 170, mode: "dep" },
-    { hex: "amd005", cs: "IGO7123", r: "VT-IYG", type: "AT76", way: "arr", route: ["GOI", "Goa", "AMD", "Ahmedabad"], gate: [17214, 4743], period: 280, shift: 45, mode: "arr" },
-    { hex: "amd006", cs: "QTR534",  r: "A7-BCG", type: "B788", way: "arr", route: ["DOH", "Doha", "AMD", "Ahmedabad"], gate: [17955, 4753], period: 420, shift: 340, mode: "park" },
-    { hex: "amd007", cs: "SEJ489",  r: "VT-SZJ", type: "B38M", way: "dep", route: ["AMD", "Ahmedabad", "BLR", "Bengaluru"], gate: [17281, 4705], period: 420, shift: 0, mode: "park" },
-  ];
-
-  const ac = [];
-  for (const sp of specs) {
-    const sz = SIZE_MAP[sp.type] || [37.6, 35.8, "jet"];
-    if (sp.mode === "park") {
-      ac.push({
-        hex: sp.hex, cs: sp.cs, r: sp.r, type: sp.type, cat: "A3", sz,
-        until: 600, k: `${sp.hex}@${t0}`, route: sp.route, way: sp.way,
-        fx: [
-          [0, sp.gate[0], sp.gate[1], 0, 0, 315, 1],
-          [320, sp.gate[0], sp.gate[1], 0, 0, 315, 1],
-        ],
-      });
-      continue;
-    }
-    const fx = [];
-    for (let dt = 0; dt <= 300; dt += 10) {
-      const [x, y, alt, gs, trk, gnd] = evalSvpiOp(sp, t0 + dt + sp.shift);
-      fx.push([dt, Number(x.toFixed(1)), Number(y.toFixed(1)), Number(alt.toFixed(1)), gs, trk, gnd]);
-    }
-    ac.push({
-      hex: sp.hex, cs: sp.cs, r: sp.r, type: sp.type, cat: "A3", sz,
-      until: 600, k: `${sp.hex}@${t0}`, route: sp.route, way: sp.way, fx,
-    });
-  }
-  return ac;
-}
-
-async function handleFlights(url, env, ctx) {
-  const skyOnly = url.searchParams.get("sky") === "1";
-  const nowSec = Math.floor(Date.now() / 1000);
-  const t0 = nowSec - 210;
-  const wx = await getVaahWeather(env, nowSec);
-
-  if (skyOnly) {
-    return jsonRes(
-      {
-        served: Date.now() / 1000,
-        answer: { t0, built: nowSec, delay: 90, every: 30, wx, ac: [] },
-      },
-      200,
-      { "cache-control": "public, max-age=120" }
-    );
-  }
-
-  await pollOpenSky(env, nowSec);
-
-  const ac = buildSvpiTraffic(t0, nowSec);
-  // Load live OpenSky fixes from D1 and synthesize smooth trails forward past delay window
-  try {
-    const rows = await env.DB.prepare(
-      "SELECT hex, ts, x, y, alt, gs, track, on_ground, cs, reg, ac_type FROM flight_fixes WHERE ts >= ?1 ORDER BY hex, ts ASC"
-    ).bind(t0 - 60).all();
-
-    const byHex = new Map();
-    for (const r of rows.results || []) {
-      if (!byHex.has(r.hex)) byHex.set(r.hex, []);
-      byHex.get(r.hex).push(r);
-    }
-
-    for (const [hex, fixes] of byHex) {
-      if (!fixes.length) continue;
-      const last = fixes[fixes.length - 1];
-      const cs = last.cs || hex.toUpperCase();
-      const acType = last.ac_type || "A20N";
-      const sz = SIZE_MAP[acType] || [37.6, 35.8, "jet"];
-      const fx = fixes.map((f) => [
-        Number((f.ts - t0).toFixed(1)),
-        f.x, f.y, f.alt, f.gs, f.track, f.on_ground ? 1 : 0,
-      ]);
-      // Extrapolate smoothly +120s ahead at current groundspeed/track so live OpenSky flights never vanish mid-window
-      const speedMs = Math.max(0, last.gs * 0.5144);
-      const lastDt = fx[fx.length - 1][0];
-      for (let ext = 15; ext <= 120; ext += 15) {
-        const [px, py] = movePx(last.x, last.y, speedMs * ext, last.track);
-        fx.push([
-          Number((lastDt + ext).toFixed(1)),
-          Number(px.toFixed(1)),
-          Number(py.toFixed(1)),
-          last.alt,
-          last.gs,
-          last.track,
-          last.on_ground ? 1 : 0,
-        ]);
-      }
-      ac.push({
-        hex,
-        cs,
-        r: last.reg || "",
-        type: acType,
-        cat: "A3",
-        sz,
-        until: 600,
-        k: `${hex}@${t0}`,
-        route: last.alt > 6000 ? ["", "Enroute", "", "Overflight"] : ["", "Ahmedabad FIR", "AMD", "Ahmedabad"],
-        way: last.on_ground ? "arr" : "",
-        fx,
-      });
-    }
-  } catch (err) {
-    logEvent("flight_fixes_read_warn", { error: String(err) });
-  }
-
-  return jsonRes(
-    {
-      served: Date.now() / 1000,
-      answer: { t0, built: nowSec, delay: 90, every: 30, wx, ac },
-    },
-    200,
-    { "cache-control": "no-store" }
-  );
+async function handleFlights(url,env){
+  const now=seconds(), skyOnly=url.searchParams.get("sky")==="1";
+  const [wx,snapshot]=await Promise.all([getVaahWeather(env,now),skyOnly?null:aircraft(env,now).catch(error=>{
+    logEvent("aircraft_unavailable",{error:String(error)});return null;
+  })]);
+  const served=Date.now()/1000;
+  const ok=snapshot && served-snapshot.built<200;
+  return jsonRes({served,answer:{wx,built:ok?snapshot.built:now,t0:now,delay:0,
+    every:185,source:"adsb.lol",unavailable:!skyOnly&&!ok,ac:ok?snapshot.ac.filter(a=>served-a.fix<225):[]}},
+    200,skyOnly?{"cache-control":"public, max-age=120"}:{});
 }
 
 export default {
@@ -635,6 +487,7 @@ export default {
       return handleReports(request, env, url);
     }
 
+    if (path === "/api/buses") return handleBuses(url, env, ctx);
     if (path === "/api/flights") {
       return handleFlights(url, env, ctx);
     }

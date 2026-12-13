@@ -1,12 +1,13 @@
 // OpenSeadragon still owns tile selection, blending, cache eviction and export.
 // A single background painter can reuse one cell for many successive zooms.
-function atlasSource() {
+function atlasSource(layer=false) {
+  const plan=layer===true;
   const fallback = OpenSeadragon.TileSource.prototype;
   const jobs = new Map();
   let painter, serial = 0;
   const capable = window.OffscreenCanvas && window.Worker && window.DecompressionStream;
   function start() {
-    painter = new Worker('/paint.js?v=8');
+    painter = new Worker('/paint.js?v=9');
     painter.onmessage = ({data:{id,image,error}}) => {
       const job = jobs.get(id);
       if (!job) return image?.close();
@@ -35,22 +36,24 @@ function atlasSource() {
       job.finish(c,null,null);
     };
     im.onerror = () => job.finish(null,null,'Overview unavailable');
-    im.src = '/overview/15/'+Math.floor(x/factor)+'_'+Math.floor(y/factor)+'.webp';
+    im.src = (plan?'/plan/15/':'/overview/15/')+Math.floor(x/factor)+'_'+Math.floor(y/factor)+'.webp';
   }
   return {
-    width:524288, height:262144, tileSize:512, minLevel:9, maxLevel:19,
+    width:1048576, height:524288, tileSize:512, minLevel:9, maxLevel:20,
     getTileUrl(level,x,y) {
-      return level<=15 ? '/overview/'+level+'/'+x+'_'+y+'.webp' : 'draw:'+level+','+x+','+y;
+      return level<=15 ? (plan?'/plan/':'/overview/')+level+'/'+x+'_'+y+'.webp' : (plan?'draw:p':layer?'draw:t':'draw:a')+level+','+x+','+y;
     },
     downloadTileStart(job) {
       if (!job.src.startsWith('draw:')) return fallback.downloadTileStart(job);
-      const tile = job.userData.tile = job.src.slice(5).split(',').map(Number);
+      const tile = job.userData.tile = job.src.slice(6).split(',').map(Number);
       if (!capable) return useParent(job);
       const id = job.userData.id = ++serial;
       try {
         if (!painter) start();
         jobs.set(id,job);
-        painter.postMessage({id,tile});
+        const [level,x,y]=tile;
+        const shift=2**(level-16);
+        painter.postMessage({id,tile:[level-1,x-32*shift,y-16*shift,false,layer]});
       } catch {
         jobs.delete(id);
         useParent(job);

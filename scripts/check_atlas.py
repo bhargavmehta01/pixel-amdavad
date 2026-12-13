@@ -23,15 +23,51 @@ def check_data():
             for col in range(max(1,2**(level-9))):
                 path=PUBLIC / f'overview/{level}/{col}_{row}.webp'
                 assert path.read_bytes()[8:12]==b'WEBP', path
+                plan=PUBLIC / f'plan/{level}/{col}_{row}.webp'
+                assert plan.read_bytes()[8:12]==b'WEBP',plan
+                for file in [path,plan]:
+                    with Image.open(file) as im: im.load()
     footprints=set()
-    for i in range(64):
-        for j in range(32):
+    # Assert exact equality with rendered roads, not proximity to an
+    # unrelated street. Check all directions, including bridge elevations.
+    data=json.loads((PUBLIC/'corridors.json').read_text())
+    points=data['points']
+    def edge(a,b):
+        return tuple(sorted((tuple(a),tuple(b))))
+    required={edge(points[a],points[b]) for route in data['routes'].values()
+              for run in route[3] for a,b in zip(run,run[1:])}
+    rail=json.loads((PUBLIC/'rail.json').read_text())
+    assert any(station[2]=='ADI' for station in rail['stations'])
+    def segments(poly):
+        for k in range(0,len(poly)-2,2):
+            yield edge(poly[k:k+2],poly[k+2:k+4])
+    tracks={s for line in rail['tracks'] for s in segments(line)}
+    count=len(required)
+    assert len(data['routes'])>=600 and count>30000
+    populated=set()
+    for i in range(-32,96):
+        for j in range(-16,48):
             cell=json.loads(gzip.decompress((PUBLIC/f'atlas/{i}_{j}.bin').read_bytes()))
+            for track in cell.get('rail',[]):
+                tracks.difference_update(segments([n/2 for n in track]))
+            for _,_,walk,road in cell.get('roads',[]):
+                if walk:continue
+                for k in range(0,len(road)-2,2):
+                    a,b=road[k:k+2],road[k+2:k+4]
+                    required.discard(edge([x/2 for x in a],[x/2 for x in b]))
             for o in cell.get('objects',[]):
+                assert not (o[1]=='v' and o[5]=='bus')
+                if o[1]=='b':populated.add((i,j))
                 if o[1]=='b':
                     assert len(o[6])>=8 and len(o[6])%2==0 and o[3]>0
                     footprints.add((o[0],o[2]))
-    print(f'Checked 2048 geometry cells, all overview levels, {len(places)} places and {len(footprints)} visible building footprints')
+    assert not tracks,len(tracks)
+    assert not required,(len(required),list(required)[:2])
+    assert len(footprints)>800000
+    for x,y in [(-5,21),(17,-4),(68,17),(44,36)]:
+        assert any((i,j) in populated for i in range(x-5,x+6) for j in range(y-5,y+6)),(x,y)
+    print(f'Checked {count} distinct bus route edges on actual roads')
+    print(f'Checked 8192 geometry cells, all overview levels, {len(places)} places and {len(footprints)} visible building footprints')
 
 
 def check_browser(base):

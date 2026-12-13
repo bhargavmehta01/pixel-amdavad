@@ -16,7 +16,8 @@ from pathlib import Path
 
 import osmium
 
-from proj import DEFAULT_BBOX
+# The larger isometric canvas has corners well outside the original lat/lon box.
+DEFAULT_BBOX = (72.25,22.74,72.91,23.35)
 
 ROOT = Path(__file__).resolve().parent.parent
 PBF_PATH = ROOT / ".cache" / "western-zone-latest.osm.pbf"
@@ -32,6 +33,7 @@ MIN_LON, MIN_LAT, MAX_LON, MAX_LAT = (
 )
 
 MAJOR_HIGHWAYS = {
+    "busway",
     "motorway",
     "trunk",
     "primary",
@@ -114,6 +116,8 @@ class AhmedabadExtractor(osmium.SimpleHandler):
             self.places.append(
                 {
                     "id": n.id,
+                    "station": tags.get("station",""),
+                    "ref": tags.get("ref",""),
                     "name": name,
                     "gu": tags.get("name:gu", ""),
                     "lon": round(lon, 6),
@@ -212,7 +216,7 @@ class AhmedabadExtractor(osmium.SimpleHandler):
         aero = tags.get("aeroway")
         amen = tags.get("amenity")
         if is_closed and (
-            lu in {"residential", "commercial", "retail", "industrial", "park", "grass", "recreation_ground", "meadow", "cemetery", "forest", "construction", "brownfield", "religious", "railway"}
+            lu in {"farmland","orchard","residential", "commercial", "retail", "industrial", "park", "grass", "recreation_ground", "meadow", "cemetery", "forest", "construction", "brownfield", "religious", "railway"}
             or leis in {"park", "garden", "pitch", "stadium", "sports_centre", "playground", "golf_course"}
             or nat in {"wood", "scrub", "sand", "beach", "wetland"}
             or aero in {"aerodrome", "apron", "runway", "taxiway"}

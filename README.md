@@ -1,6 +1,6 @@
 # [Aapdu Amdavad · આપણું અમદાવાદ](https://amdavad.mehtaghar.com/)
 
-An interactive, zoomable illustrated isometric map of **Amdavad (Ahmedabad), Gujarat** — India's first UNESCO World Heritage City — rendered from OpenStreetMap geometry and enriched with heritage walks, old kitchens & food trails, live transit, Uttarayan kites, night glow, and community memories.
+An interactive, zoomable illustrated isometric map of **Amdavad (Ahmedabad), Gujarat** — India's first UNESCO World Heritage City — rendered from OpenStreetMap geometry and enriched with heritage walks, old kitchens & food trails, recent bus positions, Uttarayan kites, night glow, and community memories.
 
 Inspired by [pixelchennai.com](https://pixelchennai.com/) and [iamdavad.com](https://www.iamdavad.com/).
 
@@ -14,17 +14,23 @@ The illustrated map uses real footprints with estimated heights, stylized archit
 
 ### Run the checked-in build
 
-From `worker/`, run `npx wrangler d1 execute pixel-amdavad-db --local --file schema.sql`, then `npx wrangler dev --local --port 8765`. The app uses Worker static assets for the new map. The Worker still retrieves legacy blueprint tiles, transit data and the minimap from the pinned GitHub revision. The local D1 database is separate from production.
+From `worker/`, run `npx wrangler d1 execute pixel-amdavad-db --local --file schema.sql`, then `CHOKIDAR_USEPOLLING=1 CHOKIDAR_INTERVAL=3500 npx wrangler dev --local --port 8765`. The app uses Worker static assets for the new map. The Worker still retrieves legacy Metro data and night lighting from the pinned GitHub revision. The local D1 database is separate from production.
 
 Run `python3 scripts/check_atlas.py` from the repository root with Pillow installed to check the generated files, or add `--url http://127.0.0.1:8765/` for a browser smoke test with Python Playwright and Chrome.
 
 ### Rebuild illustrated tiles
 
-1. Generate the OSM extracts and projection metadata with the pipeline below. To match the published coverage, supply the Overture Maps buildings GeoParquet extract from release `2026-11-18.0` for `72.500,22.982,72.655,23.112` as `.cache/overture_buildings.parquet`.
-2. In `pipeline/`, run `uv run python build_data.py`, then `uv run python build_atlas.py`. Geometry, world-space drawing order and stable random seeds are packed into 2,048 gzip-compressed geographic cells. Each cell includes intersecting features and a small margin. Serve the .bin files as binary data without adding a gzip content-encoding header.
-3. With Chrome installed, run `uv run --with playwright python bake_atlas.py`. It uses the same Canvas painter as the browser to bake overview WebPs and all place thumbnails. Rebuild these whenever geometry or the painter changes. To update just the 77 place illustrations, run `uv run --with playwright python bake_places.py` in the same directory. This renders each frame from the geometry, then exports three WebP sizes for previews, cards and the gallery.
+1. Generate the OSM extracts and projection metadata with the pipeline below. To match the published coverage, supply the Overture Maps buildings GeoParquet extract from release `2026-11-18.0` for `72.25,22.74,72.91,23.35` as `.cache/greater.parquet`.
+2. In `pipeline/`, run `uv run python build_data.py`, then `uv run python build_atlas.py`. Geometry, world-space drawing order and stable random seeds are packed into 8,192 gzip-compressed geographic cells. Each cell includes intersecting features and a small margin. Serve the .bin files as binary data without adding a gzip content-encoding header.
+3. With Chrome installed, run `uv run --with playwright python bake_atlas.py` and `uv run --with playwright python bake_atlas.py --plan`. It uses the same Canvas painter as the browser to bake overview WebPs and all place thumbnails. Rebuild these whenever geometry or the painter changes. To update just the 77 place illustrations, run `uv run --with playwright python bake_places.py` in the same directory. This renders each frame from the geometry, then exports three WebP sizes for previews, cards and the gallery.
 
-The viewer keeps a 32,768-unit coordinate system. Levels 9–15 use the static overview. At levels 16–19 a worker draws the visible cells at the requested scale. The top level spans 524,288 pixels virtually, with no city-sized bitmap in memory. Browsers without the required canvas or decompression support fall back to the overview.
+The new map preserves the original origin and scale, spanning 65,536 × 32,768 logical units. Levels 9–15 use the static overview. At levels 16–20 a worker draws the visible cells at the requested scale. The top level spans 1,048,576 pixels virtually, with no city-sized bitmap in memory. Browsers without the required canvas or decompression support fall back to the overview.
+
+### Transport and validation
+
+Download [Ahmedabad GTFS](https://maps.reclaim.city/gtfs/ahmedabad.zip) to `.cache/ahmedabad.zip`. From `pipeline/`, run `uv run python build_transit.py` after OSM extraction. Route lines are matched to the painted road network. Unmatched sections are omitted. This replaces the historical bus tile pipeline. When the feed changes, check route identities and distances again. The checked-in build uses feed version 20261123.
+
+Run `python3 scripts/check_transit.py http://127.0.0.1:8765/` with Playwright and Chrome. It tests distant suburbs, stale and misplaced reports, aircraft selection, rail stations and feed failures using controlled browser responses. Separately, `scripts/check_atlas.py` verifies that every route and railway segment is present in the published map cells.
 
 ### Design references
 
@@ -39,10 +45,11 @@ The viewer keeps a 32,768-unit coordinate system. Levels 9–15 use the static o
 - **Bilingual English & Gujarati (`ગુજરાતી`)**: Instant UI, place names, road labels, metro stations, and heritage trail switch.
 - **Search (`/`)**: Fuzzy search across 65+ curated heritage monuments, pols, old kitchens, OSM streets, neighbourhoods, and `lat, lng` coordinates with smooth Van Wijk & Nuij camera glides.
 - **Heritage Walks & Food Trails (`W`)**: 6 curated interactive routes (Walled City UNESCO Walk, Manek Chowk Night Food Trail, Sabarmati Riverfront & Gandhi Trail, Modernist Architecture Trail, Morning Farsan & Old Kitchens Trail, Sarkhej & Kankaria Sultanate Circuit) with animated route overlays and guided "Walk Trail" auto-tour.
-- **Live Transit & Skies**:
-  - **Ahmedabad Metro (`M`)**: Rideable Blue & Red lines with Old High Court interchange, stops strip, and speed controls (`1x`/`2x`/`4x`).
-  - **BRTS Janmarg (`B`)**: Live IST-scheduled Janmarg corridors.
-  - **AMD Airport Flights (`T`)**: OpenSky observations when available plus simulated airport traffic.
+- **Transport and skies**
+  - **Ahmedabad Metro (`M`)**: Simulated Blue & Red lines with Old High Court interchange, stops strip, and speed controls (`1x`/`2x`/`4x`).
+  - **BRTS and AMTS (`B`)** use [reclaim.city](https://api.reclaim.city/docs/) reports up to three minutes old. The renderer requires a matching direction and a road within 22 m of a fix. Only reports on the same uninterrupted road path support interpolation. This is partial coverage.
+  - **Railways (`R`)** shows mapped tracks and station codes with [NTES](https://enquiry.indianrail.gov.in/mntes/) for train status. The map has no live Indian Railways position feed.
+  - **AMD Airport (`T`)** shows timestamped [adsb.lol](https://www.adsb.lol/) observations when available. No estimated trajectories. An atomic D1 cache allows one upstream attempt per 185 seconds across visitors. Aircraft and surface reports can be missing. Use the [airport board](https://svpia-ahmedabad.adaniairports.com/en/flight-status) for passenger information.
 - **Amdavad Moods (`G`) & 1411–2026 Era Timeline (`E`)**: Toggle Daylight, Amdavad Night glow, or animated Uttarayan *patang* kites; filter monuments across 5 historical eras.
 - **Community Memories & Map Reports**: Pin memories to any spot on the map or report fixes, stored in Cloudflare D1.
 - **Optional AI Diffusion Upgrade**: See [`pipeline/AI_UPGRADE_GUIDE.md`](pipeline/AI_UPGRADE_GUIDE.md) and [`pipeline/ai_paint_template.py`](pipeline/ai_paint_template.py) to paint tiles with Gemini Batch API.

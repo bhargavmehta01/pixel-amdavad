@@ -58,7 +58,7 @@ def road_gu(name: str) -> str:
 
 
 def in_canvas(meta: dict, x: float, y: float, margin: float = 80.0) -> bool:
-    return margin <= x <= meta["width"] - margin and margin <= y <= meta["height"] - margin
+    return -16384+margin <= x <= 49152-margin and -8192+margin <= y <= 24576-margin
 
 
 def build_viewer_data(meta: dict) -> dict:
@@ -145,6 +145,11 @@ def build_search_data(meta: dict) -> dict:
     raw_roads = json.load(open(OSM_DIR / "roads.json"))
 
     areas = []
+    for name,gu,lon,lat in [
+        ('Science City','સાયન્સ સિટી',72.4937,23.0799),('Adalaj Stepwell','અડાલજની વાવ',72.5801,23.1667),
+        ('South Bopal','સાઉથ બોપલ',72.4702,23.0154),
+    ]:
+        areas.append([name,gu,'area',*ll_to_px(meta,lon,lat)])
     pois = []
     seen_area = set()
     seen_poi = set()
@@ -182,10 +187,10 @@ def build_search_data(meta: dict) -> dict:
         streets.append([name, road_gu(name), hw_rank.get(rd["hw"], 8), round(px, 1), round(py, 1), rd["hw"]])
 
     return {
-        "areas": areas[:250],
-        "streets": streets[:1800],
-        "pois": pois[:900],
-        "outside": OUTSIDE_PLACES,
+        "areas": areas,
+        "streets": streets,
+        "pois": pois,
+        "outside": [p for p in OUTSIDE_PLACES if not any(w in p[0] for w in ("Adalaj","GIFT","Science City","Akshardham"))],
     }
 
 

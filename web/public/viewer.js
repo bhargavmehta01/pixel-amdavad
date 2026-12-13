@@ -18,7 +18,8 @@
       places: "Places",
       trails: "Trails",
       metro: "Metro",
-      bus: "BRTS",
+      bus: "Buses",
+      rail: "Railways",
       flights: "Flights",
       mood: "Mood",
       eras: "Eras",
@@ -54,7 +55,8 @@
       places: "સ્થળો",
       trails: "હેરિટેજ પથ",
       metro: "મેટ્રો",
-      bus: "BRTS",
+      bus: "બસ",
+      rail: "રેલવે",
       flights: "ફ્લાઇટ્સ",
       mood: "માહોલ",
       eras: "યુગ",
@@ -100,6 +102,7 @@
     places: '<svg viewBox="0 0 24 24"><path d="M12 21s-6-5.5-6-11a6 6 0 1 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>',
     trails: '<svg viewBox="0 0 24 24"><path d="M4 18c4-2 4-8 8-8s4 6 8 4"/><circle cx="4" cy="18" r="2"/><circle cx="20" cy="14" r="2"/></svg>',
     metro: '<svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="15" rx="3"/><path d="M5 12h14M8 21l2-3M16 21l-2-3"/><circle cx="9" cy="15" r="1"/><circle cx="15" cy="15" r="1"/></svg>',
+    rail: '<svg viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="15" rx="4"/><path d="M5 10h14M8 17l-4 5m12-5 4 5M7 20h10M9 13h.4m5.6 0h.4"/></svg>',
     bus: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="14" rx="2"/><path d="M4 11h16M7 20v-2M17 20v-2"/></svg>',
     flights: '<svg viewBox="0 0 24 24"><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z"/></svg>',
     mood: '<svg viewBox="0 0 24 24"><path d="M12 3l6 6-6 9-6-9z"/><path d="M12 18c0 2 1 3 3 3"/></svg>',
@@ -127,6 +130,7 @@
     ["trails", "W"],
     ["metro", "M"],
     ["bus", "B"],
+    ["rail", "R"],
     ["flights", "T"],
     ["mood", "G"],
     ["eras", "E"],
@@ -175,16 +179,22 @@
     animationTime: 0.7,
     blendTime: 0.15,
     maxZoomPixelRatio: 0.74,
-    minZoomImageRatio: 0.65,
+    minZoomLevel: Math.max(.5, innerHeight / innerWidth),
     constrainDuringPan: true,
-    visibilityRatio: 0.75,
-    tileSources: atlasSource(),
+    visibilityRatio: 1,
+    tileSources: [false,true,"transit"].map(plan=>({
+      tileSource:atlasSource(plan),width:2,x:-.5,y:-.25,opacity:plan?0:1,
+    })),
     imageLoaderLimit: 8,
     maxImageCacheCount: 100,
     minPixelRatio: 0.42,
     imageSmoothingEnabled: true,
   });
   window.viewer = v;
+  v.addHandler("resize",()=>{
+    v.viewport.minZoomLevel=Math.max(.5,innerHeight/innerWidth);
+    v.viewport.applyConstraints(true);
+  });
 
   const toVp = (x, y) => new OpenSeadragon.Point(x / LOGICAL_W, y / LOGICAL_W);
   const fromVp = (pt) => ({ x: pt.x * LOGICAL_W, y: pt.y * LOGICAL_W });
@@ -202,21 +212,6 @@
 
   const baseItem = () => v.world.getItemAt(0);
   const planItem = () => v.world.getItemAt(1);
-
-  v.addTiledImage({
-    tileSource: {
-      Image: {
-        xmlns: "http://schemas.microsoft.com/deepzoom/2008",
-        Url: "/tiles/amdavad_plan_files/",
-        Format: "webp",
-        Overlap: "0",
-        TileSize: "512",
-        Size: { Width: "32768", Height: "16384" },
-      },
-    },
-    width: 1,
-    opacity: 0,
-  });
 
   function ll2px(lon, lat) {
     if (!D || !D.geo) return [16384, 8192];
@@ -238,6 +233,11 @@
     return [dot(g.glo), dot(g.gla)];
   }
 
+  function covered(lng,lat){
+    if(!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat-23)>1||Math.abs(lng-72.6)>1)return false;
+    const [x,y]=ll2px(lng,lat);
+    return x>=-16384&&x<49152&&y>=-8192&&y<24576;
+  }
   function centre() {
     if (!baseItem()) return [16384, 8192, 1];
     const pt = fromVp(v.viewport.getCenter(true));
@@ -290,14 +290,19 @@
 
   function flyTo(x, y, z = 4.2, instant = false) {
     if (!baseItem()) return;
+    z=Math.max(v.viewport.getMinZoom(), Math.min(z,v.viewport.getMaxZoom()));
     const pt = toVp(x, y);
     const W = v.container.clientWidth || innerWidth;
     const dw = innerWidth > 760 && !dock.hidden ? 390 : 0;
     const sh = innerWidth<=760 && !dock.hidden ? Math.min(dock.offsetHeight+28,innerHeight*.43) : !strip.hidden ? strip.offsetHeight + 12 : 0;
     // Never let UI offsets fling a low-zoom mobile overview outside the city.
-    const offset = Math.min(sh/2, z*W*.065);
+    const transit = ["bus","rail","airport"].includes(dock.dataset.mode);
+    const offset = transit ? Math.max(0,sh/2-20) : Math.min(sh/2, z*W*.065);
     const c = new OpenSeadragon.Point(pt.x - Math.min(dw/2/(z*W),.14), pt.y + offset/(z*W));
     stopFly();
+    const hw=.5/z, hh=hw*innerHeight/W;
+    c.x=Math.max(-.5+hw,Math.min(1.5-hw,c.x));
+    c.y=Math.max(-.25+hh,Math.min(.75-hh,c.y));
     if (!instant && !calm.matches) return glide(c, 1 / z);
     v.viewport.zoomTo(z, null, true);
     v.viewport.panTo(c, true);
@@ -725,8 +730,9 @@
           <kbd>P</kbd><span>Toggle Places strip</span>
           <kbd>W</kbd><span>Heritage Walks &amp; Food Trails</span>
           <kbd>M</kbd><span>Ahmedabad Metro (Blue &amp; Red Lines)</span>
-          <kbd>B</kbd><span>BRTS Janmarg Buses</span>
-          <kbd>T</kbd><span>Live &amp; Scheduled AMD Airport Flights</span>
+          <kbd>B</kbd><span>BRTS &amp; AMTS buses</span>
+          <kbd>R</kbd><span>Railway stations</span>
+          <kbd>T</kbd><span>Reported aircraft near AMD</span>
           <kbd>D</kbd><span>Surprise Me random spot teleport</span>
           <kbd>H</kbd><span>10 Amdavad Secrets Scavenger Hunt</span>
           <kbd>C</kbd><span>Save Postcard Snapshot PNG</span>
@@ -742,7 +748,7 @@
           <li>Architecture &amp; viewer inspired by <a href="https://pixelchennai.com/" target="_blank" rel="noopener">Pixel Chennai</a> (@rcdexta, MIT) &amp; <a href="https://isometriccities.com/" target="_blank" rel="noopener">Isometric Cities</a>.</li>
           <li>Heritage &amp; food culture companion: <a href="https://www.iamdavad.com/" target="_blank" rel="noopener">I Amdavad</a>.</li>
           <li>Buildings &amp; map geometry: <a href="https://overturemaps.org/" target="_blank" rel="noopener">Overture Maps</a> &amp; © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</li>
-          <li>BRTS &amp; AMTS schedules: <a href="https://github.com/croyla/amd-gtfs" target="_blank" rel="noopener">amd-gtfs</a> (AJL / AMTS GTFS). Live weather &amp; flights: AviationWeather (VAAH) &amp; <a href="https://opensky-network.org/" target="_blank" rel="noopener">OpenSky Network</a>.</li>
+          <li>Buses from Amdavad ONE via <a href="https://api.reclaim.city/docs/">reclaim.city</a>. Aircraft reports from <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL). Weather from AviationWeather (VAAH). Metro rides are simulated.</li>
           <li>Deep-zoom engine: <a href="https://openseadragon.github.io/" target="_blank" rel="noopener">OpenSeadragon</a>.</li>
         </ul>
       </div>
@@ -752,48 +758,25 @@
   // Minimap
   const mini = $(".mini");
   function initMini() {
-    if (!D || !D.mini) return;
-    $("img", mini).src = D.mini.img;
-    mini.hidden = false;
+    $("img",mini).src="/plan/9/0_0.webp";
+    mini.hidden=false;
   }
-
   function updateMini() {
-    if (!D || !D.mini || mini.hidden || !opened) return;
-    const it = baseItem();
-    if (!it) return;
-    const b = v.viewport.getBounds(true);
-    const imgCorners = [
-      fromVp(new OpenSeadragon.Point(b.x, b.y)),
-      fromVp(new OpenSeadragon.Point(b.x + b.width, b.y)),
-      fromVp(new OpenSeadragon.Point(b.x + b.width, b.y + b.height)),
-      fromVp(new OpenSeadragon.Point(b.x, b.y + b.height)),
-    ];
-    const [e0, e1] = D.mini.e;
-    const [n0, n1] = D.mini.n;
-    const mw = mini.clientWidth - 10;
-    const mh = mini.clientHeight - 10;
-    // Approximate UTM via px2ll + linear bbox mapping
-    const [wLon, sLat, eLon, nLat] = D.geo.bbox;
-    const pts = imgCorners.map((c) => {
-      const [lon, lat] = px2ll(c.x, c.y);
-      const u = ((lon - wLon) / (eLon - wLon)) * mw;
-      const v_y = (1 - (lat - sLat) / (nLat - sLat)) * mh;
-      return `${u.toFixed(1)},${v_y.toFixed(1)}`;
-    });
-    $("polygon", mini).setAttribute("points", pts.join(" "));
+    if(!opened || mini.hidden)return;
+    const b=v.viewport.getBounds(true);
+    const x=(b.x+.5)*.5, y=b.y+.25, w=b.width*.5, h=b.height;
+    const W=mini.clientWidth-10, H=mini.clientHeight-10;
+    $("polygon",mini).setAttribute("points",[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]
+      .map(([a,b])=>[a*W,b*H].join(",")).join(" "));
   }
-
-  mini.addEventListener("click", (e) => {
-    if (!D) return;
-    const r = mini.getBoundingClientRect();
-    const u = (e.clientX - r.left - 5) / (r.width - 10);
-    const v_y = 1 - (e.clientY - r.top - 5) / (r.height - 10);
-    const [wLon, sLat, eLon, nLat] = D.geo.bbox;
-    const lon = wLon + Math.max(0, Math.min(1, u)) * (eLon - wLon);
-    const lat = sLat + Math.max(0, Math.min(1, v_y)) * (nLat - sLat);
-    const [x, y] = ll2px(lon, lat);
-    flyTo(x, y, Math.max(2.6, centre()[2]));
+  mini.addEventListener("click",e=>{
+    const r=mini.getBoundingClientRect();
+    const x=(e.clientX-r.left-5)/(r.width-10);
+    const y=(e.clientY-r.top-5)/(r.height-10);
+    flyTo(x*65536-16384,y*32768-8192,Math.max(3,centre()[2]));
   });
+
+
 
   // Search
   let hits = [];
@@ -831,8 +814,7 @@
     if (coordMatch) {
       const a = parseFloat(coordMatch[1]), b = parseFloat(coordMatch[2]);
       const [lat, lng] = a < 40 ? [a, b] : [b, a];
-      const [west,south,east,north]=D.geo.bbox;
-      if(lng<west||lng>east||lat<south||lat>north){hits=[];renderResults();return;}
+      if(!covered(lng,lat)){hits=[];renderResults();return;}
       const [x, y] = ll2px(lng, lat);
       hits = [{ kind: "coord", label: `${lat.toFixed(5)}, ${lng.toFixed(5)}`, sub: "Coordinates", x, y }];
       sel = 0;
@@ -960,6 +942,10 @@
   }
 
   // Layer & Labels & Language
+  function transitView(active){
+    document.body.classList.toggle('transit-view',active);
+    setLayer(aiOn);
+  }
   function setLayer(painted) {
     aiOn = painted;
     document.body.classList.toggle("blueprint",!painted);
@@ -967,7 +953,9 @@
     const b = baseItem();
     if (p && b) {
       p.setOpacity(painted ? 0 : 1);
-      b.setOpacity(painted ? 1 : 0);
+      const streets=painted&&document.body.classList.contains('transit-view');
+      v.world.getItemAt(2)?.setOpacity(streets?1:0);
+      b.setOpacity(painted&&!streets ? 1 : 0);
     }
     toolEls.layer.setAttribute("aria-pressed", String(!painted));
   }
@@ -1013,6 +1001,7 @@
     if (strip.hidden) showPlaces(); else closePlaces();
   });
   toolEls.metro.addEventListener("click", () => window.icMetro?.toggle?.());
+  toolEls.rail.addEventListener("click", () => window.icBus?.rail?.());
   toolEls.bus.addEventListener("click", () => window.icBus?.toggle?.());
   toolEls.flights.addEventListener("click", () => window.icFlights?.toggle?.());
   toolEls.labels.addEventListener("click", () => setLabels(!labelsOn));
@@ -1037,6 +1026,7 @@
   v.addHandler("canvas-click", (e) => {
     if (e.originalEvent?.target?.closest(".pin, .mem-pin, .secret-pin, .patang")) return;
     if (window.paReport?.active || window.paMemories?.picking) return;
+    if(!e.quick)return;
     if (window.icFlights?.click?.(e.position)) return;
     if (window.icMetro?.click?.(e.position)) return;
     if (window.icBus?.click?.(e.position)) return;
@@ -1052,6 +1042,7 @@
     else if (k === "p" || k === "P") toolEls.places.click();
     else if (k === "w" || k === "W") toolEls.trails.click();
     else if (k === "m" || k === "M") toolEls.metro.click();
+    else if(k.toLowerCase()==="r")toolEls.rail.click();
     else if (k === "b" || k === "B") toolEls.bus.click();
     else if (k === "t" || k === "T") toolEls.flights.click();
     else if (k === "g" || k === "G") toolEls.mood.click();
@@ -1101,8 +1092,7 @@
     const z = parseFloat(urlQ.get("zoom"));
     const hit = hash && D.places.find((p) => p.slug === hash || p.slug.startsWith(hash));
 
-    const [west,south,east,north]=D.geo.bbox;
-    if (lat>=south && lat<=north && lng>=west && lng<=east) {
+    if (covered(lng,lat)) {
       const [x, y] = ll2px(lng, lat);
       flyTo(x, y, Number.isFinite(z) && z>0 ? Math.max(v.viewport.getMinZoom(), Math.min(z,v.viewport.getMaxZoom())) : 3.5, true);
     } else if (shared.size && D.places.some(p=>shared.has(p.slug))) {
@@ -1174,7 +1164,7 @@
 
   window.paApp = {
     v,
-    toolEls,
+    toolEls,transitView,
     get data() { return D; },
     set data(val) { D = val; },
     get lang() { return lang; },

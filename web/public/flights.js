@@ -1,7 +1,6 @@
-// Live flights over Sardar Vallabhbhai Patel International Airport (AMD / VAAH) & Greater Amdavad:
-// Live VAAH METAR weather + OpenSky Network ADS-B states + SVPI Runway 05/23 ops via /api/flights.
+// Time-stamped, observed positions only. No fabricated flights or estimated paths.
 // Clock, solar lighting, cloud shadows, mist, rain, runway/city night glow run continuously from load;
-// 3D aircraft models, gear animation, tyre smoke, beacons & flight cards activate with the Flights tool (T).
+// 3D aircraft models, beacons & flight cards activate with the Flights tool (T).
 (() => {
   const v = window.viewer, ui = window.icUi, SRC = '/api/flights';
   const LIGHTS = '/flights/lights.json?v=1', STREETS = '/flights/streets.json?v=1';
@@ -52,45 +51,17 @@
   const STILL = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI, wrap = a => ((a % 360) + 540) % 360 - 180;
-  function prep(file) {
-    for (const T of file.ac) {
-      [T.L, T.S, T.kind] = T.sz || [37.6, 35.8, 'jet'];
-      const fx = T.fx || [];
-      for (let i = 0; i < fx.length; i++) {
-        const a = fx[Math.max(0, i - 1)], b = fx[Math.min(fx.length - 1, i + 1)], dt = b[0] - a[0], f = fx[i];
-        if (f[6] || dt <= 0 || dt > 30) { f[7] = 0; f[8] = 0; continue; }
-        const vm = Math.max(30, f[4] * 0.514), w = rad(wrap(b[5] - a[5])) / dt;
-        f[7] = Math.max(-25, Math.min(25, deg(Math.atan(vm * w / 9.81))));
-        f[8] = Math.max(-2, Math.min(17, deg(Math.atan2((b[3] - a[3]) / dt, vm)) + Math.max(2, Math.min(6.5, 2 + (180 - f[4]) / 10))));
-      }
-      T.td = [];
-      for (let i = 1; i < fx.length; i++) {
-        const a = fx[i - 1], b = fx[i]; if (b[0] - a[0] > 20 || a[6] === b[6]) continue;
-        if (a[6] && a[4] > 90) a[8] = Math.max(a[8], 0.6 * b[8]);
-        if (b[6] && b[4] > 60) { a[8] = Math.max(a[8], 4.5); b[8] = 3; T.td.push([b[0], b[1], b[2], b[5]]); }
-      }
+  function prep(file){
+    for(const T of file.ac){
+      [T.L,T.S,T.kind]=T.sz||[37.6,35.8,"jet"];
     }
   }
-  const lerpA = (a, b, f) => a + wrap(b - a) * f;
-  function set(o, x, y, h, hd, roll, pitch, a, gs, vs, live) { o.x = x; o.y = y; o.h = h; o.hd = hd; o.roll = roll; o.pitch = pitch; o.a = a; o.gs = gs; o.vs = vs; o.live = live; return true; }
-  function where(T, t, o) {
-    const fx = T.fx, n = fx.length; if (!n) return false;
-    if (t < fx[0][0] - 2) return false;
-    if (t >= fx[n - 1][0]) {
-      const f = fx[n - 1], wait = t - f[0];
-      if (f[6]) return t >= (T.until || 600) ? false : set(o, f[1], f[2], 0, f[5], 0, 0, Math.min(1, ((T.until || 600) - t) / 4), 0, 0, 0);
-      return wait > 25 ? false : set(o, f[1], f[2], f[3], f[5], f[7], f[8], 1 - wait / 25, f[4], 0, 1);
-    }
-    let lo = 0, hi = n - 1;
-    while (hi - lo > 1) { const m = (lo + hi) >> 1; if (fx[m][0] <= t) lo = m; else hi = m; }
-    const a = fx[lo], b = fx[hi], dt = b[0] - a[0] || 1, s = Math.max(0, Math.min(1, (t - a[0]) / dt));
-    let x, y;
-    if (dt <= 30 && lo > 0 && hi < n - 1) {
-      const p = fx[lo - 1], q = fx[hi + 1], ma = [(b[1] - p[1]) / (b[0] - p[0]), (b[2] - p[2]) / (b[0] - p[0])], mb = [(q[1] - a[1]) / (q[0] - a[0]), (q[2] - a[2]) / (q[0] - a[0])];
-      const s2 = s * s, s3 = s2 * s, h00 = 2 * s3 - 3 * s2 + 1, h10 = s3 - 2 * s2 + s, h01 = -2 * s3 + 3 * s2, h11 = s3 - s2;
-      x = h00 * a[1] + h10 * dt * ma[0] + h01 * b[1] + h11 * dt * mb[0]; y = h00 * a[2] + h10 * dt * ma[1] + h01 * b[2] + h11 * dt * mb[1];
-    } else { x = a[1] + (b[1] - a[1]) * s; y = a[2] + (b[2] - a[2]) * s; }
-    return set(o, x, y, a[3] + (b[3] - a[3]) * s, lerpA(a[5], b[5], s), a[7] + (b[7] - a[7]) * s, a[8] + (b[8] - a[8]) * s, Math.min(1, (t - fx[0][0] + 2) / 4), a[4] + (b[4] - a[4]) * s, (b[3] - a[3]) / dt, 1);
+  function where(T,t,o){
+    const age=serverNow()-T.fix;
+    if(!Number.isFinite(age)||age< -5||age>=225)return false;
+    Object.assign(o,{x:T.x,y:T.y,h:T.ground?0:Math.max(8,T.alt),hd:T.heading??0,roll:0,pitch:0,
+      gs:T.gs??0,vs:T.vs??0,a:Math.min(1,(225-age)/10),live:true});
+    return true;
   }
 
   function hex(c) { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
@@ -179,7 +150,7 @@
 
   const BYHAND = { clear: ['', 0, 10000], cloud: ['', 4, 10000], overcast: ['', 8, 9000], mist: ['BR', 2, 2500], fog: ['FG', 2, 600], rain: ['RA', 7, 5000], heavy: ['+RA', 8, 2500], storm: ['+TSRA', 8, 3000] };
   function weather(ts) {
-    if (!WX) return null;
+    if (!WX || ts-WX.obs.at(-1)[0]>7200) return null;
     let i = WX.i || 0; if (WX.obs[i][0] > ts) i = 0; while (i < WX.obs.length - 1 && WX.obs[i + 1][0] <= ts) i++; WX.i = i;
     const o = WX.obs[i], f = BYHAND[WXQ], code = f ? f[0] : o[7], vis = f ? f[2] : o[6];
     return { t: o[0], temp: o[1], from: o[3], kt: o[4], vis, code, cover: f ? f[1] : o[8], storm: /TS/.test(code) ? 1 : 0,
@@ -309,19 +280,7 @@
     g.beginPath(); g.moveTo(x, y); g.lineTo(x + dx * 7 * S.q, y + dy * 7 * S.q); g.stroke();
     g.beginPath(); g.arc(x, y, 3 * S.q, 0, 7); g.fill(); g.stroke(); g.globalAlpha = 1;
   }
-  function smoke(g, td, age, S) {
-    const a = rad(td[3]), ue = Math.sin(a), un = Math.cos(a);
-    for (let j = 0; j < 5; j++) {
-      const t = age - j * 0.3, al = 0.5 * (1 - t / 7); if (t <= 0 || al <= 0) continue;
-      for (const side of [-1, 1]) {
-        const d = j * 14 - 4 * t, e = ue * d + un * side * 3.8, n = un * d - ue * side * 3.8, r = (1.6 + 1.5 * t) * K * S.s;
-        g.globalAlpha = al; g.fillStyle = '#e9e4da'; g.beginPath();
-        g.ellipse((td[1] + K * (e - n) - S.ox) * S.s, (td[2] - K / 2 * (e + n) - (0.8 + 0.5 * t) * LIFT - S.oy) * S.s, r, r * 0.7, 0, 0, 7); g.fill();
-      }
-    }
-    g.globalAlpha = 1;
-  }
-  const SPR = {};
+  const SPR={};
   function glow(g, X, Y, c, R, a) {
     let sp = SPR[c]; if (!sp) {
       sp = SPR[c] = document.createElement('canvas'); sp.width = sp.height = 64;
@@ -352,7 +311,7 @@
     if (o.h >= 8 ? o.h < 3000 : o.gs > 40) for (const q of M.lights.ldg) at(q, LIGHT, 5 + 6 * N, face);
     else if (o.h < 8 && o.gs > 1) at(M.lights.nose, LIGHT, 3.5 + 4 * N, face);
   }
-  const O = [], P = {};
+  const O = [];
   function draw() {
     if (!v.world.getItemCount()) return;
     const V = view(), dpr = Math.min(devicePixelRatio || 1, 2), q = dpr, snap = false, s = V.z * q;
@@ -386,15 +345,6 @@
     for (const o of seen) if (big(o)) shadow(gx, o.T, o, S);
     for (const o of seen) if (o.h < 8) (big(o) ? plane : dot)(gx, o.T, o, S);
     ctx.drawImage(gl, 0, 0);
-    for (const o of seen) for (const td of o.T.td) { const age = sim.t - td[0]; if (age > 0 && age < 9 && big(o)) smoke(ctx, td, age, S); }
-    ctx.strokeStyle = '#fbf8f1'; ctx.lineWidth = 1.5 * S.q; ctx.lineCap = 'round';
-    for (const o of seen) if (!big(o) && o.h >= 8 && o.live) {
-      let px = (o.x - ox) * s, py = (o.y - squeeze(o.h) * LIFT - oy) * s;
-      for (let i = 1; i <= 12 && where(o.T, sim.t - i * 5, P) && P.live; i++) {
-        const x = (P.x - ox) * s, y = (P.y - squeeze(P.h) * LIFT - oy) * s;
-        ctx.globalAlpha = o.a * 0.55 * (1 - i / 13); ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(x, y); ctx.stroke(); px = x; py = y;
-      }
-    }
     ctx.globalAlpha = 1;
     for (const o of seen) if (o.h >= 8) (big(o) ? plane : dot)(ctx, o.T, o, S);
 
@@ -482,16 +432,17 @@
       tx.globalAlpha = o.a; tx.fillStyle = rgb(T.tail, 1); tx.beginPath(); tx.arc(x0 + (sm ? 8 : 11) * u, y, (sm ? 3 : 4) * u, 0, 7); tx.fill(); tx.strokeStyle = 'rgba(241,232,210,.7)'; tx.lineWidth = u; tx.stroke();
       tx.fillStyle = '#f1e8d2'; tx.fillText(txt, x0 + (sm ? 14 : 19) * u, y + 0.5 * u); tx.globalAlpha = 1;
     }
+    if(on&&D&&D.ac.length&&D.ac.some(t=>serverNow()-t.fix>=225)){D.ac=D.ac.filter(t=>where(t,sim.t,{}));refreshBoard();}
     if (selHex && NOW - painted > 1000) { painted = NOW; paintNow(); }
     chip(ts, wx);
     if (!shown) { shown = true; for (const c of [nt, tp, air]) c.style.opacity = 1; }
-    pace = on || (!STILL && (AIR.rain > 0.02 || AIR.storm > 0.5)) ? 0 : shade && !STILL ? 100 : 1000;
+    pace = (!STILL && (AIR.rain > 0.02 || AIR.storm > 0.5)) ? 0 : (on || shade) && !STILL ? 100 : 1000;
   }
   let pace = 0, drawnAt = -1e9, seenAt = '', nap = 0;
   function tick(now) {
     raf = 0; clearTimeout(nap);
     last = now; NOW = sim.wall == null ? now : sim.wall;
-    if (D) sim.t = serverNow() - (D.delay || 90) - D.t0;
+    if (D) sim.t = serverNow() - (D.delay ?? 0) - D.t0;
     const b = v.viewport.getBounds(true), at = `${b.x} ${b.y} ${b.width} ${v.container.clientWidth} ${v.container.clientHeight}`, moved = at !== seenAt;
     if (moved || NOW - drawnAt >= pace) { seenAt = at; drawnAt = NOW; draw(); }
     if (moved || !pace) raf = requestAnimationFrame(tick); else nap = setTimeout(wake, Math.max(16, drawnAt + pace - NOW));
@@ -608,18 +559,18 @@
     card.innerHTML = `<div class="fc-h"><b class="fc-n"><i style="background:${rgb(T.tail, 1)}"></i>${esc(T.label[0] || T.cs)}</b><h2>${esc(A ? A[0] : SAYC.card)}</h2>
       <button class="icon-btn" type="button" data-x aria-label="${SAYC.close}">${ui && ui.icon ? ui.icon('x') : '×'}</button></div>${route}
       <p class="fc-now"></p>${plane ? `<p class="fc-ac" lang="en">${plane}</p>` : ''}
-      <p class="fc-note">${SAYC.ago(Math.round((D && D.delay || 90) / 60))}</p>`;
+      <p class="fc-note">${fmt(T.fix)} IST · adsb.lol</p>`;
     card.hidden = false; painted = 0; paintNow();
   }
   function paintNow() {
     const c = current(), SAYC = cardSay();
     if (!c) { if (NOW - lastFound > 8000) closeCard(); return; }
     lastFound = NOW;
-    const o = c.o, kmh = Math.round(o.gs * 1.852) + ' ' + SAYC.kmh, was = {};
-    const say = o.h >= 8 ? [o.vs > 1.5 ? SAYC.climb : o.vs < -1.5 ? SAYC.descend : SAYC.level, feet(o.h), kmh]
-      : o.gs > 35 ? [where(c.T, sim.t - 20, was) && was.h >= 8 ? SAYC.landing : SAYC.takeoff, kmh]
-      : !o.live ? [SAYC.parked] : (w => w ? [w === 'arr' ? SAYC.landed : SAYC.departing, o.gs > 1 ? kmh : w === 'arr' ? SAYC.stopped.toLowerCase() : SAYC.waiting]
-        : [o.gs > 1 ? SAYC.taxi : SAYC.stopped, ...(o.gs > 1 ? [kmh] : [])])(way(c.T));
+    const T=c.T;
+    const say=[status(T)];
+    if(!T.ground)say.push(feet(T.alt));
+    if(T.gs!=null)say.push(Math.round(T.gs*1.852)+' '+SAYC.kmh);
+    card.querySelector('.fc-note').textContent=fmt(T.fix)+' IST · adsb.lol';
     const p = card.querySelector('.fc-now'); if (p) p.textContent = say.join(' · ');
   }
   function closeCard() { selHex = null; card.hidden = true; }
@@ -673,38 +624,86 @@
       T.ph = parseInt((T.hex || '0').slice(-3), 16) % 130 / 100;
     }
   }
-  function load() {
-    clearTimeout(timer);
-    const sent = Date.now() / 1000, planes = on, n = ++asks;
-    fetch(planes ? SRC : SRC + '?sky=1', { cache: 'no-store' }).then(r => r.ok ? r.json() : Promise.reject(new Error(String(r.status)))).then(({ served, answer: a }) => {
-      if (!a || !Number.isFinite(served)) throw Error("Missing sky data");
-      off = served - (sent + Date.now() / 1000) / 2;
-      if (a.wx && a.wx.length) WX = { obs: a.wx };
-      if (n !== asks) return;
-      if (!planes) { timer = setTimeout(load, SKY_S * 1000); return; }
-      const every = a.every || 30, fresh = a.built > 0 && served - a.built < every + 30;
-      if (fresh && a.built !== built) { dress(a); prep(a); D = a; built = a.built; again = 0; }
-      let wait = fresh ? a.built + every + 2 + 2 * Math.random() - serverNow() : 8;
-      if (fresh && wait < 2) wait = Math.min(10, 3 + 2 * again++);
-      timer = setTimeout(load, Math.max(2, wait) * 1000);
-    }).catch(() => { if (n === asks) timer = setTimeout(load, planes ? 15000 : 60000); });
+  const dock=document.querySelector('.dock');
+  const loc=(en,gu)=>isGu()?gu:en;
+  const airportURL="https://svpia-ahmedabad.adaniairports.com/en/flight-status";
+  function status(T) {
+    if(T.ground)return T.gs>1?loc("Moving on ground","જમીન પર ગતિમાં"):loc("On ground","જમીન પર");
+    if(T.vs>1.5)return loc("Climbing","ઊંચે જઈ રહ્યું છે");
+    if(T.vs< -1.5)return loc("Descending","નીચે આવી રહ્યું છે");
+    return loc("Airborne","હવામાં");
   }
-  // Exact 32768x16384 pixel coords of SVPI Airport (from build_lights.py)
-  const AIRPORT = [13446, 2033, 19991, 5228];
-  const TERMINALS = [18019, 4538, 2200];
-  function show(yes) {
-    on = yes; cv.hidden = !yes; pace = 0; wake();
-    const tool = document.querySelector('[data-tool="flights"]');
-    if (tool) tool.setAttribute('aria-pressed', String(yes));
-    if (!yes) { closeCard(); load(); return; }
-    load();
-    const V = view(), cx = V.x0 + V.cw / V.z / 2, cy = V.y0 + V.ch / V.z / 2;
-    if (ui && ui.fly && (cx < AIRPORT[0] || cx > AIRPORT[2] || cy < AIRPORT[1] || cy > AIRPORT[3] || V.cw / V.z > 8000)) {
-      ui.fly(TERMINALS[0], TERMINALS[1], v.container.clientWidth / TERMINALS[2]);
+  function refreshBoard(){
+    const board=document.getElementById('air-board');
+    if(!board || !on)return;
+    const list=D?.ac.filter(T=>where(T,sim.t,{}))||[];
+    const label=!D?loc("Checking aircraft reports…","વિમાનોની માહિતી શોધી રહ્યા છીએ…"):
+      D.unavailable?loc("Aircraft feed unavailable","વિમાનોની માહિતી ઉપલબ્ધ નથી"):
+      !list.length?loc("No recent positions reported","નવા અહેવાલ નથી"):
+      loc("Reported positions","નોંધાયેલાં સ્થાનો")+" · "+list.length;
+    board.innerHTML='<p class="transit-note">'+label+'</p>'+list.map(T=>
+      '<button class="transit-row" data-plane="'+esc(T.hex)+'"><b>'+esc(T.label[0])+'</b><span>'+status(T)+'</span><small>'+fmt(T.fix)+'</small></button>').join('');
+  }
+  function airportPanel(){
+    ui.dock('airport','<div class="dock-h"><h2>'+loc("Ahmedabad airport","અમદાવાદ એરપોર્ટ")+
+      '<span>AMD · '+loc("Aircraft reports","વિમાનોના અહેવાલ")+'</span></h2><button type="button" class="icon-btn" data-act="close" aria-label="'+loc("Close","બંધ કરો")+'">'+ui.icon("x")+'</button></div>'+
+      '<div class="dock-body transit-panel"><a class="transit-link" target="_blank" rel="noopener" href="'+airportURL+'">'+loc("Official arrivals & departures ↗","આગમન અને પ્રસ્થાન ↗")+'</a>'+
+      '<p>'+loc("Last reported locations, updated about every 3 minutes. Includes passing flights. Ground coverage is limited. Check the airport board for domestic and international flights.","છેલ્લાં નોંધાયેલાં સ્થાન દર ૩ મિનિટે અપડેટ થાય છે. ઉપરથી પસાર થતાં વિમાનો પણ સામેલ છે. જમીન પરની માહિતી મર્યાદિત છે.")+'</p>'+
+      '<div id="air-board" aria-live="polite"></div><small>IST · <a target="_blank" rel="noopener" href="https://www.adsb.lol/">adsb.lol</a> · ODbL</small></div>');
+    refreshBoard();
+  }
+  dock.addEventListener('click',e=>{
+    const row=e.target.closest('[data-plane]');
+    if(!row||!D)return;
+    const T=D.ac.find(t=>t.hex===row.dataset.plane);
+    if(T&&where(T,sim.t,{})){
+      ui.fly(T.x,T.y-squeeze(T.alt)*LIFT,innerWidth/650);
+      choose(T);
     }
+  });
+  async function load() {
+    clearTimeout(timer);
+    if(document.hidden)return;
+    const sent=Date.now()/1000, planes=on, n=++asks;
+    try{
+      const r=await fetch(planes?SRC:SRC+'?sky=1',{cache:'no-store',signal:AbortSignal.timeout(14000)});
+      if(!r.ok)throw Error('feed');
+      const {served,answer:a}=await r.json();
+      if(n!==asks)return;
+      if(!a||!Number.isFinite(served))throw Error('feed');
+      off=served-(sent+Date.now()/1000)/2;
+      WX=a.wx?.length?{obs:a.wx}:null;
+      if(planes){
+        if(a.source!=='adsb.lol')throw Error('unknown source');
+        dress(a); prep(a); D=a;
+        if(selHex && !D.ac.some(t=>t.hex===selHex))closeCard();
+      }
+    }catch{
+      if(n!==asks)return;
+      if(planes){D={unavailable:true,ac:[],t0:serverNow()};closeCard();}
+    }
+    if(n!==asks)return;
+    refreshBoard();pace=0;wake();
+    const wait=planes?(D.unavailable?60:Math.max(12,D.built+187-serverNow())):SKY_S;
+    if(!document.hidden)timer=setTimeout(load,wait*1000);
   }
-  window.addEventListener('pa-lang-change', () => { air.key = null; if (selHex) { const c = current(); if (c) choose(c.T); } wake(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clearTimeout(timer); else load(); });
+  function show(yes){
+    on=yes;cv.hidden=!yes;pace=0;wake();
+    document.querySelector('[data-tool=flights]').setAttribute('aria-pressed',String(on));
+    closeCard();D=null;HIT=null;
+    if(on){
+      window.icMetro?.leave?.();
+      airportPanel();
+      const [x,y]=paApp.ll2px(72.6344,23.0772);
+      ui.fly(x,y,Math.min(innerWidth/2450,innerHeight/(innerWidth<760?6800:4250)));
+    }else if(dock.dataset.mode==='airport')ui.clear();
+    load();
+  }
+  new MutationObserver(()=>{
+    if(on&&(dock.hidden||dock.dataset.mode!=='airport'))show(false);
+  }).observe(dock,{attributes:true,attributeFilter:['hidden','data-mode']});
+  window.addEventListener('pa-lang-change',()=>{air.key=null;if(on)airportPanel();wake();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)clearTimeout(timer);else load();});
   cv.hidden = true; for (const c of [nt, tp, air]) { c.style.opacity = 0; c.style.transition = 'opacity .8s'; }
   load(); wake();
 
@@ -716,6 +715,7 @@
       if (!on || !HIT) return false;
       let T = (HIT.labels.find(L => p.x >= L.b[0] && p.x <= L.b[2] && p.y >= L.b[1] && p.y <= L.b[3]) || {}).T, bd = Infinity;
       if (!T) for (const P of HIT.planes) { const d = Math.hypot(p.x - P.X, p.y - P.Y); if (d < P.R && d < bd) { T = P.T; bd = d; } }
+      if(T&&!where(T,sim.t,{}))T=null;
       if (!T) { if (selHex) closeCard(); return false; }
       choose(T); return true;
     },

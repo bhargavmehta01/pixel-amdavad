@@ -26,8 +26,8 @@ def build():
 
     def place(bounds, layer, obj, pad=12):
         x, y, r, b = bounds
-        for j in range(max(0, int((y-pad)//SIZE)), min(32, int((b+pad)//SIZE)+1)):
-            for i in range(max(0, int((x-pad)//SIZE)), min(64, int((r+pad)//SIZE)+1)):
+        for j in range(max(-16, int((y-pad)//SIZE)), min(48, int((b+pad)//SIZE)+1)):
+            for i in range(max(-32, int((x-pad)//SIZE)), min(96, int((r+pad)//SIZE)+1)):
                 cells[i,j][layer].append(obj)
 
     def bounds(p):
@@ -50,7 +50,7 @@ def build():
     raw = json.loads((scene.OSM_DIR / 'roads.json').read_text())
     routes = []
     for i, (kind, _, p, bridge, one_way, box) in enumerate(scene.G_ROADS):
-        width = scene.ROAD_W.get(kind, scene.PATH_W.get(kind,5))*2
+        width = 18 if kind=='busway' else scene.ROAD_W.get(kind, scene.PATH_W.get(kind,5))*2
         path = kind in scene.PATH_W
         place(box,'roads',[width, int(bridge), int(path),coords(p)])
         if kind in ('primary','secondary','trunk') and LineString(p).length > 620:
@@ -68,6 +68,7 @@ def build():
     for depth,x,y,r,k,s in scene.G_TREES:
         place((x,y,x,y),'objects',[round(y,2),'t',s,round(x,2),r,k],55)
     for d,e,n,h,u,v,k,s in scene.G_VEHICLES:
+        if k == 'bus': continue  # reserve buses for GPS reports
         x,y=en_to_px(meta,e,n,h)
         place((x,y,x,y),'objects',[round(y,2),'v',s,round(x,2),round(math.atan2(-(u+v)*.5,u-v),3),k],28)
     for d,e,n,u,v in scene.G_LAMPS:
@@ -91,8 +92,8 @@ def build():
     channel = [ll_to_px(meta,*pt) for pt in river['pts'] if 23.0 < pt[1] < 23.063]
     (PUBLIC/'movement.json').write_text(json.dumps(dict(traffic=routes,train=coords(train/2),
         river=coords(np.asarray(channel)/2)),separators=(',',':')))
-    for j in range(32):
-        for i in range(64):
+    for j in range(-16,48):
+        for i in range(-32,96):
             cell = cells[i,j]
             if 'objects' in cell:
                 cell['objects'].sort(key=lambda item:item[0])
@@ -106,3 +107,5 @@ def build():
 if __name__ == '__main__':
     scene.prepare_scene()
     build()
+    from prune_atlas import prune_atlas
+    prune_atlas()

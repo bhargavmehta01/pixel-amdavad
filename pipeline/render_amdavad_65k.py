@@ -75,7 +75,9 @@ from render_amdavad import (
 
 ROOT = Path(__file__).resolve().parent.parent
 OSM_DIR = ROOT / ".cache" / "osm"
-OV_PATH = ROOT / ".cache" / "overture_buildings.parquet"
+OV_PATH = ROOT / ".cache" / "greater.parquet"
+if not OV_PATH.exists():
+    OV_PATH = ROOT / ".cache" / "overture_buildings.parquet"
 OUT_DIR = ROOT / "out"
 QA_DIR = ROOT / ".cache" / "qa"
 TILES_DIR = ROOT / "site-tiles" / "tiles"
@@ -153,6 +155,9 @@ def build_buildings_65k(meta: dict):
     raw_list = []
 
     def push(depth, bid, e, n, h, area_m2, tags, in_w, lon, lat):
+        x0, y0 = en_to_px(meta,e[0],n[0])
+        if not (-33050 < x0 < 98600 and -16660 < y0 < 49450):
+            return
         btype = tags.get("building", "")
         is_heritage = bool(
             tags.get("historic")
@@ -267,6 +272,9 @@ def build_buildings_65k(meta: dict):
             polys = list(geom.geoms) if geom.geom_type == "MultiPolygon" else ([geom] if geom.geom_type == "Polygon" else [])
             for sub_idx, g in enumerate(polys):
                 coords = np.asarray(g.exterior.coords, dtype=np.float64)
+                x0, y0 = en_to_px(meta,*UTM.transform(*coords[0,:2]))
+                if not (-33050 < x0 < 98600 and -16660 < y0 < 49450):
+                    continue
                 if len(coords) < 4:
                     continue
                 e, n = UTM.transform(coords[:, 0], coords[:, 1])
@@ -1244,7 +1252,7 @@ def generate_street_life_data(meta, landuse_for_trees, roads_for_life, water_pol
                 if blocked_en(ee, nn):
                     continue
                 px, py = en_to_px(meta, ee, nn, 0.0)
-                if 32 <= px < W_65K - 32 and 32 <= py < H_65K - 32:
+                if -32768 <= px < 98304 and -16384 <= py < 49152:
                     species = 1 if rng.random() < 0.14 else 0
                     trees.append((float(ee + nn), float(px), float(py), rng.randint(5, 8), species, rng.randrange(1 << 24)))
 

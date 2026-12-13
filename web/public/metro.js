@@ -114,7 +114,7 @@
   const EN = {
     card: 'Metro ride', to: s => `to ${s}`, next: 'Next station', now: 'Now at', under: 'Underground (Old City tunnel): marker tracks the train', leave: 'Leave the train',
     panel: 'Ahmedabad Metro', sub: 'અમદાવાદ મેટ્રો',
-    lead: n => `${n} lines running along real curved tracks. Dashed sections run underground. Pick any station to board or plan a ride.`,
+    lead: n => `${n} lines with simulated trains. Dashed sections run underground. Pick any station to board or plan a ride.`,
     near: 'Ride the nearest train', stations: n => `${n} stations`, km: n => `${n} km`, ends: (a, b) => `${a} to ${b}`,
     rideLine: 'Ride a train on this line', close: 'Close', board: 'Board a train here', arrived: 'You have arrived', yourStop: 'your stop',
     getOff: 'get off here', stopsLeft: n => `${n} ${n > 1 ? 'stops' : 'stop'}`, passing: 'Passing nearby', look: 'Look',
@@ -128,7 +128,7 @@
   const GU = {
     card: 'મેટ્રો સવારી', to: s => `${s} તરફ`, next: 'આગામી સ્ટેશન', now: 'હાલનું સ્ટેશન', under: 'અંડરગ્રાઉન્ડ ટનલ: ટ્રેનની જગ્યા માર્કરથી જુઓ', leave: 'ટ્રેનમાંથી ઉતરો',
     panel: 'અમદાવાદ મેટ્રો', sub: 'Ahmedabad Metro',
-    lead: n => `${n} લાઇન વાસ્તવિક ટ્રેક પર દોડે છે. તૂટક રેખા અંડરગ્રાઉન્ડ ટનલ દર્શાવે છે. સવારી કરવા સ્ટેશન પસંદ કરો.`,
+    lead: n => `${n} લાઇન પર ટ્રેનોનું સિમ્યુલેશન. તૂટક રેખા અંડરગ્રાઉન્ડ ટનલ દર્શાવે છે. સવારી કરવા સ્ટેશન પસંદ કરો.`,
     near: 'નજીકની ટ્રેનમાં બેસો', stations: n => `${n} સ્ટેશન`, km: n => `${n} કિમી`, ends: (a, b) => `${a} થી ${b}`,
     rideLine: 'આ લાઇનની ટ્રેનમાં બેસો', close: 'બંધ કરો', board: 'અહીંથી ટ્રેનમાં બેસો', arrived: 'તમે પહોંચી ગયા', yourStop: 'તમારું સ્ટેશન',
     getOff: 'અહીં ઉતરો', stopsLeft: n => `${n} સ્ટેશન બાકી`, passing: 'નજીકથી પસાર', look: 'જુઓ',
@@ -265,7 +265,7 @@
   function draw() {
     if (!F) return;
     const V = view(), carPx = CAR * K * V.z, mode = carPx >= BOX_FROM ? 2 : CARS * carPx >= BAR_FROM ? 1 : 0;
-    const dpr = Math.min(devicePixelRatio || 1, 2), q = Math.min(dpr, 1 / V.z), snap = q < dpr, s = V.z * q;
+    const dpr = Math.min(devicePixelRatio || 1, 2), q = dpr, snap = false, s = V.z * q;
     const ox = snap ? Math.floor(V.x0) : V.x0, oy = snap ? Math.floor(V.y0) : V.y0, cols = Math.ceil(V.cw * q) + 1, rows = Math.ceil(V.ch * q) + 1;
     hits.length = 0;
     const cars = [], m = 400, xa = V.x0 - m, xb = V.x0 + V.cw / V.z + m, ya = V.y0 - m, yb = V.y0 + V.ch / V.z + m;

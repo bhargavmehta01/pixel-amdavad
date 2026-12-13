@@ -26,14 +26,14 @@ const accent = ['#eb6045','#1b918d','#ffb32c','#e76280','#496f9d','#ee8d3d'];
 const greens = [['#287967','#62a456','#a2cd58','#d3e879'],['#387d61','#76ab55','#b8cc61','#e0e97e'],
  ['#297669','#419775','#79bd69','#bbdf7a'],['#8a4931','#da5335','#ff8539','#ffbb49']];
 const land = {
- park:'#abd783',garden:'#acd589',pitch:'#8ccc78',grass:'#b5d98b',wood:'#85b87b',forest:'#81b775',
+ farmland:'#e1dca9',orchard:'#c4d48e',park:'#abd783',garden:'#acd589',pitch:'#8ccc78',grass:'#b5d98b',wood:'#85b87b',forest:'#81b775',
  playground:'#c4d983',meadow:'#b6d895',recreation_ground:'#c5da8f',cemetery:'#a8c68b',scrub:'#b7cc8a',
  aerodrome:'#c7d49b',apron:'#bbbcb0',taxiway:'#879099',runway:'#677380',parking:'#cfc5ae',
  sand:'#f9dfa1',railway:'#d2bc9e',industrial:'#e2cebb',school:'#ecdcba',university:'#e1d8ad',
  hospital:'#e2dfcf',residential:'#f2d8b2',commercial:'#f3d6b1',religious:'#f3d2a5',construction:'#e4c297'
 };
 
-async function renderTile(level,col,row,exporting=false) {
+async function renderTile(level,col,row,exporting=false,plan=false) {
   const s=2**(level-16), span=512/s, X=col*span, Y=row*span;
   const data=await cell(Math.floor(X/1024),Math.floor(Y/1024));
   const {objects=[], roads=[], icons=[]}=data;
@@ -65,6 +65,24 @@ async function renderTile(level,col,row,exporting=false) {
     g.beginPath();path(p);g.closePath();
     for(const h of holes){path(h);g.closePath();}
   }
+  const transit=plan==="transit";
+  if(plan===true){
+    g.fillStyle='#122a35';
+    g.fillRect(X-10,Y-10,span+20,span+20);
+    for(const [k,p,...holes] of data.land||[]){
+      if(k.startsWith('lin:'))line('#7898a0',k==='lin:runway'?76:23,...p);
+      else if(['park','garden','forest','wood','pitch'].includes(k)){
+        shape(p,holes);g.fillStyle='#21534a';g.fill('evenodd');
+      }
+    }
+    for(const [closed,p,...holes] of data.water||[]){
+      if(!closed){line('#246181',7,...p);continue;}
+      shape(p,holes);g.fillStyle='#1c5876';g.fill('evenodd');
+    }
+    for(const [w,b,walk,p] of roads)line(walk?'#284455':b?'#efb765':w>=18?'#829ca6':'#3a5762',w,...p);
+    for(const p of data.rail||[])line('#dca963',4,...p);
+    for(const [,kind,,,,,p] of objects)if(kind==='b')poly('#294858',p,'#87a9af',.85);
+  }else{
   for(const [k,p,...holes] of data.land||[]){
     if(k.startsWith('lin:')) {
       const strip=k==='lin:runway';
@@ -93,6 +111,7 @@ async function renderTile(level,col,row,exporting=false) {
     }
     g.restore();
   }
+  function streets(){
   for(const pass of [0,1]){
     for(const outline of [true,false]){
       for(const [w,bridge,walk,p] of roads){
@@ -109,6 +128,9 @@ async function renderTile(level,col,row,exporting=false) {
   for(const p of data.rail||[]){
     line('#907969',7,...p);line('#ddd1b4',4,...p);g.setLineDash([1.6,5]);line('#836d62',6,...p);g.setLineDash([]);
   }
+
+  }
+  if(!transit)streets();
 
   function house([,kind,seed,H,area,flags,p]){
     const old=flags&8, tall=flags&4, heritage=flags&1;
@@ -239,6 +261,18 @@ async function renderTile(level,col,row,exporting=false) {
     }
     return !(left||right||up||down);
   });
+  if(transit){
+    // Keep street surfaces legible under a route. Lower the city to
+    // one storey, then paint the actual road/rail geometry on top.
+    for(const item of visible){
+      if(item[1]==='b'){
+        const floor=item.slice();
+        floor[3]=Math.min(9,floor[3]);
+        house(floor);
+      }else if(item[1]==='t')tree(item);
+    }
+    streets();
+  }else{
   for(const [y,k,,x,r,,p] of visible){
     if(k==='b'){
       const dx=x*.63,dy=-x*.095;
@@ -432,6 +466,8 @@ async function renderTile(level,col,row,exporting=false) {
   }
   crossing(37174.2,19582,38138.7,19176.3,false);
   crossing(30853.5,13838.5,31985.9,14052.6,true);
+  }
+  }
   const out=new OffscreenCanvas(512,512);
   out.getContext('2d',{alpha:false}).drawImage(paper,-bleed,-bleed);
   if(exporting)return out;

@@ -63,7 +63,7 @@
     dir: i % 2 === 0 ? 1 : -1,
     offset: (i * 0.137) % 1,
     speed: 22 + (i % 5) * 6,
-    kind: i % 3 === 0 ? "car" : i % 7 === 0 ? "bus" : "auto",
+    kind: i % 3 === 0 ? "car" : "auto",
     col: ["#f2f1ec", "#be3b2e", "#2d5a94", "#b8bcc2"][i % 4],
   }));
 
