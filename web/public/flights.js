@@ -811,7 +811,11 @@
       !list.length?loc("No aircraft positions received","વિમાનનાં સ્થાન મળ્યાં નથી"):
       loc("Reported positions","નોંધાયેલાં સ્થાનો")+" · "+list.length;
     const stamp=D&&!D.refreshing&&!D.unavailable?'<time>'+fmt(D.built)+'</time>':'';
-    board.innerHTML='<p class="transit-note"><span>'+label+'</span>'+stamp+'</p>'+list.map(T=>
+    const next=D&&!D.unavailable&&!D.refreshing&&D.every&&!list.length
+      ?'<p>'+loc("Next check around ","આગામી તપાસ આશરે ")+fmt(D.built+D.every+1)+' IST</p>':'';
+    const credit=dock.querySelector('[data-fi-credit]');
+    if(credit)credit.hidden=!(D?.source==='adsb.fi'||list.some(t=>t.source==='adsb.fi'));
+    board.innerHTML='<p class="transit-note"><span>'+label+'</span>'+stamp+'</p>'+next+list.map(T=>
       '<button class="transit-row" data-plane="'+esc(T.hex)+'"><b>'+esc(T.label[0])+'</b><span>'+status(T)+'</span><small>'+fmt(T.fix)+'</small></button>').join('');
   }
   function updatePlay(){
@@ -867,7 +871,7 @@
       '<div id="air-board" aria-live="polite"></div>'+
       '<button class="transit-link" style="width:100%;border:none;cursor:pointer;background:#a1e5ca;font-family:inherit" data-air-play></button>'+
       '<p>'+loc("Receivers can miss aircraft, especially on the ground. Movement uses observations with a 30-second delay. Isolated reports stay still. Check the airport boards for flight status.","જમીન પરનાં બધાં વિમાનોની માહિતી મળતી નથી. અહેવાલો વચ્ચેની ગતિ ૩૦ સેકન્ડ મોડી દેખાય છે. એક જ અહેવાલ હોય તો વિમાન સ્થિર રહે છે. ફ્લાઇટની સ્થિતિ માટે એરપોર્ટની યાદી જુઓ.")+'</p>'+
-      '<small>IST · <a target="_blank" rel="noopener" href="https://adsb.fi/">adsb.fi</a> · <a target="_blank" rel="noopener" href="https://www.adsb.lol/">adsb.lol</a> (ODbL)</small></div>');
+      '<small>IST · <span data-fi-credit hidden><a target="_blank" rel="noopener" href="https://adsb.fi/">adsb.fi</a> · </span><a target="_blank" rel="noopener" href="https://www.adsb.lol/">adsb.lol</a> (ODbL)</small></div>');
     updatePlay();refreshBoard();
   }
   function airportView(){

@@ -412,20 +412,31 @@ const FI={name:'adsb.fi',key:'adsb_fi_v1',interval:12,url:'https://opendata.adsb
 const LOL={name:'adsb.lol',key:'adsb_lol_v1',interval:185,url:'https://api.adsb.lol/v2/point/23.077/72.635/16'};
 async function aircraft(env,now,provider){
   const db=env.DB;
-  const {key,interval}=provider;
+  const {key}=provider;
   const previous=await db.prepare("SELECT val,updated_at FROM flight_meta WHERE key=?1").bind(key).first();
   const saved=previous && JSON.parse(previous.val);
+  const interval=saved?.every??provider.interval;
   if(previous && now-previous.updated_at<interval){
     if(saved?.built===previous.updated_at)return saved;
-    // A visitor already has the refresh lease. Only show the loading state
-    // during the upstream timeout, never pass off an older snapshot as fresh.
-    if(saved && now-saved.built<=interval+9)return saved;
     return now-previous.updated_at<9?{refreshing:true}:null;
   }
-  const acquired=await db.prepare(
-    "INSERT INTO flight_meta(key,val,updated_at) VALUES(?1,'null',?2) ON CONFLICT(key) DO UPDATE SET updated_at=?2 WHERE flight_meta.updated_at<=?3"
-  ).bind(key,now,now-interval).run();
-  if(!acquired.meta.changes)return saved && now-saved.built<=interval+9?saved:{refreshing:true};
+  // Bank unused checks during quiet hours. Spend at most 20 plus one per
+  // 185 seconds elapsed in this UTC day (487 max, below the 500 daily limit).
+  // Count attempts before fetching, including timeouts and non-200 responses.
+  const day=Math.floor(now/86400), earned=Math.floor((now%86400)/LOL.interval);
+  const budget=20+earned;
+  const used=provider===LOL ? 1+(saved?.day===day?saved.used:
+    (previous && Math.floor(previous.updated_at/86400)===day ? earned : 0)) : 0;
+  if(used>budget)return saved?.built===previous?.updated_at?saved:null;
+  const claim=JSON.stringify({day,used});
+  // Compare the exact version read above. A concurrent update must invalidate
+  // this claim even if it chose a different interval for the next observation.
+  const acquired=previous
+    ? await db.prepare("UPDATE flight_meta SET val=?1,updated_at=?2 WHERE key=?3 AND updated_at=?4")
+        .bind(claim,now,key,previous.updated_at).run()
+    : await db.prepare("INSERT OR IGNORE INTO flight_meta(key,val,updated_at) VALUES(?1,?2,?3)")
+        .bind(key,claim,now).run();
+  if(!acquired.meta.changes)return saved?.built && now-saved.built<=interval+9?saved:{refreshing:true};
   const raw=await upstream(provider.url,env);
   const timestamp=raw.now>1e11?raw.now/1000:raw.now;
   if(!Array.isArray(raw.ac)||!Number.isFinite(timestamp)||Math.abs(timestamp-now)>45)throw Error("invalid aircraft feed");
@@ -449,7 +460,7 @@ async function aircraft(env,now,provider){
   }
   // Keep only corroborated reports from this receiver network. A long gap
   // starts a new track. Never fabricate a taxi, takeoff, or arrival.
-  if(provider===FI)for(const t of ac){
+  for(const t of ac){
     const old=prior.get(t.hex);
     const history=old?.history?.filter(f=>f[0]>=now-105) || [];
     const last=history.at(-1)?.[0] || 0;
@@ -459,7 +470,10 @@ async function aircraft(env,now,provider){
     t.history=history;
   }
   logEvent("aircraft_snapshot",{provider:provider.name,received:raw.ac.length,displayed:ac.length});
-  const snapshot={ac,built:now};
+  // A 185-second gap is too long for motion. Follow a detected plane at
+  // 12-second intervals only while there is spare capacity for paired fixes.
+  const every=provider===LOL && ac.length && used<budget ? 12 : provider.interval;
+  const snapshot={ac,built:now,every,day,used};
   await db.prepare("UPDATE flight_meta SET val=?1 WHERE key=?2 AND updated_at=?3")
     .bind(JSON.stringify(snapshot),key,now).run();
   return snapshot;
@@ -485,7 +499,7 @@ async function handleFlights(url,env){
   const ac=[...latest.values()];
   const source=ac[0]?.source||snapshots[0]?.p.name||providers[0].name;
   return jsonRes({served,answer:{wx,built:snapshots[0]?.snap.built??now,t0:now,delay:0,
-    every:providers[0].interval,source,refreshing,unavailable:!skyOnly&&!snapshots.length&&!refreshing,ac}},
+    every:snapshots[0]?.snap.every??providers[0].interval,source,refreshing,unavailable:!skyOnly&&!snapshots.length&&!refreshing,ac}},
     200,skyOnly?{"cache-control":"public, max-age=120"}:{"access-control-allow-origin":url.origin});
 
 }

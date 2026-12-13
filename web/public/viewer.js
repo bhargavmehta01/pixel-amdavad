@@ -719,7 +719,7 @@
           <li>Architecture &amp; viewer inspired by <a href="https://pixelchennai.com/" target="_blank" rel="noopener">Pixel Chennai</a> (@rcdexta, MIT) &amp; <a href="https://isometriccities.com/" target="_blank" rel="noopener">Isometric Cities</a>.</li>
           <li>Heritage &amp; food culture companion: <a href="https://www.iamdavad.com/" target="_blank" rel="noopener">I Amdavad</a>.</li>
           <li>Buildings &amp; map geometry: <a href="https://overturemaps.org/" target="_blank" rel="noopener">Overture Maps</a> &amp; © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>.</li>
-          <li>Buses from Amdavad ONE via <a href="https://api.reclaim.city/docs/">reclaim.city</a>. Aircraft reports from <a href="https://adsb.fi/">adsb.fi</a> and <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL). Weather from AviationWeather (VAAH). Metro rides are simulated.</li>
+          <li>Buses from Amdavad ONE via <a href="https://api.reclaim.city/docs/">reclaim.city</a>. Aircraft reports from <a href="https://www.adsb.lol/">adsb.lol</a> (ODbL). Weather from AviationWeather (VAAH). Metro rides are simulated.</li>
           <li>Height estimates adapted from <a target="_blank" rel="noopener" href="https://developers.google.com/earth-engine/datasets/catalog/GOOGLE_Research_open-buildings-temporal_v1">Google Open Buildings Temporal v1</a> (2023), <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Contains modified Copernicus Sentinel data (2023).</li>
           <li>Deep-zoom engine: <a href="https://openseadragon.github.io/" target="_blank" rel="noopener">OpenSeadragon</a>.</li>
         </ul>

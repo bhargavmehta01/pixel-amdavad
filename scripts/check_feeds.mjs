@@ -15,7 +15,7 @@ const env={DISABLE_ADSB_FI:'1',DB:{prepare(sql){
     async run(){return {meta:stmt.run(...fields)};}
   };
 }}};
-const epoch=Math.floor(Date.now()/1000);
+const epoch=86400*20900;
 let t=epoch;
 Date.now=()=>t*1000;
 const get=async path=>(await worker.fetch(new Request('https://example.test/api/'+path),env,{waitUntil(){}})).json();
@@ -47,13 +47,15 @@ const report=(await req).answer;
 assert.deepEqual(report.ac.map(p=>p.ground),[true,false]);
 assert.equal(report.ac[0].fix,t-2);
 assert.ok(report.ac[1].vs<0);
-t+=184;
+assert.equal(report.every,12);
+t+=11;
 assert.deepEqual((await get('flights')).answer.ac,report.ac);
 assert.equal(calls,1);
 t+=1;
 const none=(await get('flights')).answer;
 assert.equal(none.unavailable,false);
 assert.deepEqual(none.ac,[]);
+assert.equal(none.every,185);
 assert.equal(calls,2);
 t+=185;
 assert.equal((await get('flights')).answer.unavailable,true);
@@ -82,5 +84,30 @@ assert.equal(fiCalls,2);
 assert.equal(a.ac[0].history.length,2);
 t+=60;
 assert.equal((await get('flights')).answer.ac[0].history.length,1);
+// Exercise the production provider for an entire busy UTC day. Keep enough
+// observations for replay while sharing a hard budget between all viewers.
+env.DISABLE_ADSB_FI='1';
+globalThis.fetch=fallback;
+t=epoch+86400;
+const start=calls;
+const log=console.log;
+console.log=(...args)=>{if(!String(args[0]).includes('"event":"aircraft_snapshot"'))log(...args);};
+let burst=(await get('flights')).answer;
+assert.equal(burst.every,12);
+t+=12;
+const pair=await Promise.all(Array.from({length:20},()=>get('flights')));
+assert.equal(calls,start+2);
+assert.equal(pair[0].answer.ac[0].history.length,2);
+while(t<epoch+2*86400-12){
+  t+=12;
+  burst=(await get('flights')).answer;
+  assert.ok(!burst.unavailable);
+  assert.ok(calls-start<=20+Math.floor((t%86400)/185));
+}
+assert.ok(calls-start>400 && calls-start<=487);
+t=epoch+2*86400+185;
+assert.equal((await get('flights')).answer.every,12);
+console.log=log;
+console.log('Passed shared adsb.lol replay, UTC budget, concurrent viewers and daily reset');
 db.close();
 console.log('Passed aircraft cache concurrency, expiry, ground bounds, stale feed and empty coverage');

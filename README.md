@@ -67,9 +67,9 @@ uv run python build_airport.py
 
 ### Aircraft sources and deployment
 
-When the airport panel is open, the Worker checks [adsb.fi](https://adsb.fi/) and [adsb.lol](https://www.adsb.lol/) for recent positions. Each provider has a separate D1 refresh lock shared by visitors. The minimum intervals are 12 seconds and 185 seconds respectively. An optional Worker secret `ADSB_LOL_KEY` supplies an adsb.lol key. The public quota applies per IP, so requests can still be limited.
+The default Worker uses [adsb.lol](https://www.adsb.lol/). While the airport panel is open, it checks every 185 seconds when no aircraft are reported. With aircraft present and spare quota, it can refresh every 12 seconds. D1 limits attempts across all visitors to `20 + floor(seconds since UTC midnight / 185)`, at most 487 per UTC day. The optional Worker secret `ADSB_LOL_KEY` supplies an API key.
 
-This configuration assumes a personal, non-commercial project. Review the [provider terms](ATTRIBUTION.md) before deploying a fork. Set the Worker variable `DISABLE_ADSB_FI` to the string `"1"` to use only adsb.lol. Its slower snapshots show individual observations without animated tracks. The separate runway simulation works without either feed.
+[adsb.fi](https://adsb.fi/) returned HTTP 403 to the production Worker during verification and is disabled by default (`DISABLE_ADSB_FI=1`). See the [provider terms](ATTRIBUTION.md). Receiver coverage and rate limits can leave gaps or an empty board even when flights are operating. The separate runway simulation works without either feed.
 
 ### Validation
 

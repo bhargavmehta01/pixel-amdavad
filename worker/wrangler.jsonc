@@ -3,6 +3,7 @@
   "name": "pixel-amdavad",
   "main": "src/index.js",
   "compatibility_date": "2026-12-12",
+  "vars": { "DISABLE_ADSB_FI": "1" },
   "assets": {
     "directory": "../web/public",
     "binding": "ASSETS",

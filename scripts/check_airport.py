@@ -21,7 +21,7 @@ def reports(route, live):
         alt=150,
         vs=-3,
         heading=45,
-        source="adsb.fi",
+        source="adsb.lol",
         history=[
             [now - 42, 19000, 3500, 250, 45, 90, -3, False],
             [now - 5, 19000, 3000, 150, 45, 90, -3, False],
@@ -32,7 +32,7 @@ def reports(route, live):
             served=now,
             answer=dict(
                 built=now,
-                source="adsb.fi",
+                source="adsb.lol",
                 ac=[plane] if live else [],
                 wx=[],
                 delay=0,
@@ -64,7 +64,7 @@ def check(browser, width, url):
         assert page.evaluate("""()=>{
             const p=icFlights.data.ac[0],o={};
             return icFlights.where(p,0,o) && o.y>3000 && o.y<3500 &&
-                !icFlights.where({...p,fix:p.fix-100},0,{});
+                !icFlights.where({...p,fix:p.fix-230},0,{});
         }""")
     page.locator("[data-air-play]").click()
     page.wait_for_function(
