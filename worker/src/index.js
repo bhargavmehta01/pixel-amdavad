@@ -7,9 +7,9 @@
  */
 
 const GH_PAGES_BASE = "https://bhargavmehta01.github.io/pixel-amdavad";
-const GH_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/main/site-tiles";
-const GH_WEB_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/main/web/public";
-const REV = "v4-32k";
+const GH_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/42811705980fb575aadc7b58d8801d3414a9f93c/site-tiles";
+const GH_WEB_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/42811705980fb575aadc7b58d8801d3414a9f93c/web/public";
+const REV = "v5-32k";
 
 // Quadratic lon/lat -> 32768x16384 isometric pixel fit (from out/meta.json)
 const GEO_C0 = [72.5775, 23.047];
