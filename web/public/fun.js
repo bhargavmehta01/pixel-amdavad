@@ -1,8 +1,8 @@
 /**
- * Pixel Amdavad — Interactive Fun & Community Features
+ * Aapdu Amdavad — Interactive Fun & Community Features
  * 1. Surprise Me (D): random landmark/secret flight with local tidbit
  * 2. 10 Amdavad Secrets Hunt (H): interactive scavenger hunt across icons & hidden gems
- * 3. Postcard Snapshot (C): framed 'Greetings from Pixel Amdavad' PNG export
+ * 3. Postcard Snapshot (C): framed 'Greetings from Aapdu Amdavad' PNG export
  * 4. Ambient Amdavad Soundscape (S): muted-by-default Web Audio breeze/chime/weather reactivity
  */
 (() => {
@@ -337,7 +337,7 @@
 
     g.fillStyle = "#2b2118";
     g.font = "700 28px Fraunces, Georgia, serif";
-    g.fillText("GREETINGS FROM PIXEL AMDAVAD · પિક્સેલ અમદાવાદ", PAD, H - 56);
+    g.fillText("GREETINGS FROM AAPDU AMDAVAD · આપણું અમદાવાદ", PAD, H - 56);
 
     g.fillStyle = "#5c4a38";
     g.font = "500 17px 'DM Sans', system-ui, sans-serif";
@@ -352,16 +352,16 @@
     g.strokeRect(sx, sy, 120, 68);
     g.fillStyle = "#8a3220";
     g.font = "700 13px 'DM Sans', sans-serif";
-    g.fillText("VAAH · AMD", sx + 14, sy + 26);
+    g.fillText("AMD · 1411", sx + 14, sy + 26);
     g.fillStyle = "#3c2e22";
     g.font = "600 12px 'DM Sans', sans-serif";
-    g.fillText("65K ISOMETRIC", sx + 14, sy + 48);
+    g.fillText("GUJARAT", sx + 14, sy + 48);
 
     out.toBlob((blob) => {
       if (!blob) return;
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = `pixel-amdavad-${placeTxt.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 28)}.png`;
+      a.download = `aapdu-amdavad-${placeTxt.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 28)}.png`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       app.toast(app.lang === "gu" ? "પોસ્ટકાર્ડ ડાઉનલોડ થયું!" : "Postcard snapshot saved!");

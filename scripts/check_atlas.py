@@ -9,8 +9,15 @@ PUBLIC = Path(__file__).resolve().parents[1] / 'web/public'
 
 def check_data():
     places = json.loads((PUBLIC/'viewer_data.json').read_text())['places']
+    from PIL import Image
     for p in places:
-        assert (PUBLIC / p['img'].lstrip('/')).is_file(), p['slug']
+        for size, dims in [('places',(800,500)),('thumb',(288,216)),('large',(1600,1000))]:
+            path = PUBLIC / 'overview' / size / (p['slug'] + '.webp')
+            if size == 'places':
+                assert path == PUBLIC / p['img'].lstrip('/')
+            with Image.open(path) as art:
+                assert art.size == dims and art.format == 'WEBP', path
+                art.load()
     for level in range(16):
         for row in range(max(1,2**(level-10))):
             for col in range(max(1,2**(level-9))):
@@ -59,7 +66,38 @@ def check_browser(base):
             page.wait_for_selector('.dock[data-mode=place]')
             assert page.url.endswith('#manek-chowk')
             page.wait_for_function('document.querySelector(".place-hero").naturalWidth>0')
+            press('.art-open')
+            page.wait_for_function('document.querySelector("#gallery[open] img")?.naturalWidth===1600')
+            first = page.inner_text('#gallery-name')
+            press('[data-gallery=next]')
+            assert page.inner_text('#gallery-name') != first
+            page.keyboard.press('ArrowLeft')
+            assert page.inner_text('#gallery-name') == first
+            press('[data-gallery=visit]')
+            press('#save-place')
+            assert page.locator('.near').count() == 3
+            press('.near')
+            assert not page.url.endswith('#manek-chowk')
+            press('#save-place')
             press('.dock [data-act=close]')
+            press('[data-tool=places]')
+            press('[data-cat=saved]')
+            assert page.locator('.pc').count()==2
+            page.evaluate("Object.defineProperty(navigator,'clipboard',{value:{writeText:s=>window.copied=s}})")
+            press('.share-picks')
+            link=page.evaluate('window.copied')
+            assert '?picks=manek-chowk%2C' in link
+            recipient=browser.new_page(viewport={'width':width,'height':840})
+            recipient.goto(link,wait_until='domcontentloaded')
+            recipient.wait_for_selector('[data-cat=shared].on')
+            assert recipient.locator('.pc').count()==2
+            assert not recipient.evaluate("localStorage.getItem('pa-saved')")
+            recipient.close()
+            press('.pc')
+            press('#save-place')
+            press('.dock [data-act=close]')
+            assert page.locator('.pc').count()==1
+            press('[data-tool=places]')
             press('[data-tool=trails]')
             press('.trail-card')
             press('#trail-next')
@@ -74,7 +112,7 @@ def check_browser(base):
             page.wait_for_function('viewer.world.getItemAt(1).getOpacity()===1')
             page.close()
             assert not errors,errors
-            print(f'Passed {width}px at 2x density, including zoom, kite, search, trails, Gujarati, night and blueprint')
+            print(f'Passed {width}px at 2x density, including zoom, kite, search, gallery, nearby, saved lists, sharing, trails, Gujarati, night and blueprint')
         browser.close()
 
 

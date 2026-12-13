@@ -1,5 +1,5 @@
 /**
- * Pixel Amdavad — Amdavad Moods (Daylight / Amdavad Night / Uttarayan Kites)
+ * Aapdu Amdavad — Amdavad Moods (Daylight / Amdavad Night / Uttarayan Kites)
  * & 1411–2026 Era Timeline Bar
  */
 (() => {

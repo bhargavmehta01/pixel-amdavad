@@ -1,5 +1,5 @@
 /**
- * Pixel Amdavad — Core OpenSeadragon Dual-Layer Deep-Zoom Viewer
+ * Aapdu Amdavad — Core OpenSeadragon Dual-Layer Deep-Zoom Viewer
  * Inspired by pixelchennai.com (@rcdexta, MIT) with bilingual EN/GU support,
  * Van Wijk & Nuij smooth camera flights, decluttered pins, search, and presence.
  */
@@ -44,8 +44,8 @@
       visitor: "visitor",
       visitors: "visitors",
       close: "Close",
-      aboutH: "About Pixel Amdavad",
-      aboutSub: "પિક્સેલ અમદાવાદ",
+      aboutH: "About Aapdu Amdavad",
+      aboutSub: "આપણું અમદાવાદ",
       noResults: "No matching place, street, or landmark found.",
       outsidePrefix: "Outside map bounds · ",
     },
@@ -80,8 +80,8 @@
       visitor: "મુલાકાતી",
       visitors: "મુલાકાતીઓ",
       close: "બંધ કરો",
-      aboutH: "પિક્સેલ અમદાવાદ વિશે",
-      aboutSub: "Pixel Amdavad",
+      aboutH: "આપણું અમદાવાદ વિશે",
+      aboutSub: "Aapdu Amdavad",
       noResults: "કોઈ સ્થળ કે રસ્તો મળ્યો નહીં.",
       outsidePrefix: "નકશાની બહાર · ",
     },
@@ -331,6 +331,7 @@
   }
 
   function isOpenNow(p) {
+    if (p.slug === "subhash-bridge") return null;
     if (p.openH === 0 && p.closeH === 24) return true;
     const { hour, day } = istHour();
     if (Array.isArray(p.closedDays) && p.closedDays.includes(day)) return false;
@@ -406,7 +407,7 @@
     }
     for (const p of order) {
       const matchEpoch = activeEpoch === "all" || p.epoch === activeEpoch;
-      const matchCat = activeCat === "all" || p.cat === activeCat;
+      const matchCat = byCategory(p);
       p.pin.classList.toggle("dim", !(matchEpoch && matchCat));
 
       const r = p.pin.getBoundingClientRect();
@@ -433,7 +434,7 @@
     if (!D || !opened || flight) return;
     const [x, y, z] = centre();
     const [lon, lat] = px2ll(x, y);
-    const next = current ? `#${current.slug}` : `?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}&zoom=${z.toFixed(2)}`;
+    const next = current ? `#${current.slug}` : activeCat==="shared" ? "?picks="+encodeURIComponent([...shared].join(",")) : `?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}&zoom=${z.toFixed(2)}`;
     history.replaceState(null, "", location.pathname + next);
   }
   v.addHandler("animation-finish", writeUrl);
@@ -472,23 +473,107 @@
     if (e.target.closest('[data-act="close"]')) closeDock();
   });
 
+  // A shared collection is read-only. Only an explicit Save changes this browser's list.
+  const pick = (en,gu) => lang === "gu" ? gu : en;
+  const saved = new Set((store.get("pa-saved") || "").split(",").filter(Boolean));
+  const shared = new Set((urlQ.get("picks") || "").split(",").slice(0,100).filter(Boolean));
+  const thumb = p => "/overview/thumb/" + p.slug + ".webp";
+  const large = p => "/overview/large/" + p.slug + ".webp";
+  const byCategory = p => activeCat === "all" || activeCat === p.cat ||
+    (activeCat === "saved" && saved.has(p.slug)) || (activeCat === "shared" && shared.has(p.slug));
+
+  function collection() {
+    const items = D.places.filter(p => byCategory(p) && (activeEpoch === "all" || p.epoch === activeEpoch));
+    const list = activeCat === "saved" ? [...saved] : activeCat === "shared" ? [...shared] : null;
+    if (list) items.sort((a,b) => list.indexOf(a.slug) - list.indexOf(b.slug));
+    return items;
+  }
+
+  function nearby(p) {
+    // Approximate great-circle distance between map pins, independent of camera projection.
+    return D.places.filter(q => q !== p && q.cat !== "areas").map(q => {
+      const rad = Math.PI / 180;
+      const dx = (q.lng-p.lng)*Math.cos((p.lat+q.lat)*rad/2);
+      const metres = Math.hypot(q.lat-p.lat,dx)*rad*6371000;
+      return {q, metres};
+    }).sort((a,b) => a.metres-b.metres).slice(0,3).map(({q,metres}) => {
+      const distance = metres<1000 ? Math.max(10,Math.round(metres/10)*10)+pick(" m"," મી") :
+        (metres/1000).toFixed(1)+pick(" km"," કિમી");
+      return `<button class="near" data-near="${q.n}" type="button">
+        <img alt="" loading="lazy" src="${thumb(q)}"><span>${esc(pname(q))}</span><small>${distance}</small>${ICONS.right}
+      </button>`;
+    }).join("");
+  }
+
+  const gallery = $("#gallery");
+  let slides = [], pageIndex = 0;
+  function slide(delta) {
+    pageIndex = (pageIndex + delta + slides.length) % slides.length;
+    const p = slides[pageIndex];
+    const img = $("img",gallery);
+    img.alt = pname(p);
+    img.src = large(p);
+    $("small",gallery).textContent = (pageIndex+1)+" / "+slides.length+"   ·   "+p.area;
+    $("#gallery-name").textContent = pname(p);
+  }
+  function openGallery(p) {
+    slides = collection();
+    if (!slides.includes(p)) slides = D.places;
+    pageIndex = slides.indexOf(p);
+    const buttons = {close:[ICONS.x,t("close")],prev:[ICONS.left,pick("Previous","પાછળ")],
+      next:[ICONS.right,pick("Next","આગળ")],visit:["",pick("View on map","નકશા પર જુઓ")]};
+    for (const [action,[icon,label]] of Object.entries(buttons)) {
+      const b = $('[data-gallery="'+action+'"]', gallery);
+      b.innerHTML = icon || label;
+      b.setAttribute("aria-label",label);
+    }
+    $(".step",gallery).hidden = slides.length<2;
+    slide(0);
+    gallery.showModal();
+  }
+  gallery.addEventListener("click", e => {
+    const action = e.target.closest("button")?.dataset.gallery;
+    if (action==="prev" || action==="next") slide(action==="prev"?-1:1);
+    if (e.target===gallery || action==="close" || action==="visit") gallery.close();
+    if (action==="visit") openPlace(slides[pageIndex]);
+  });
+  gallery.addEventListener("keydown", e => {
+    e.stopPropagation();
+    if (e.key==="ArrowLeft" || e.key==="ArrowRight") slide(e.key==="ArrowLeft"?-1:1);
+  });
+  let swipe;
+  gallery.addEventListener("touchstart", e => {swipe=e.touches.length===1?e.touches[0]:null;}, {passive:true});
+  gallery.addEventListener("touchend", e => {
+    if (!swipe) return;
+    const dx=e.changedTouches[0].clientX-swipe.clientX, dy=e.changedTouches[0].clientY-swipe.clientY;
+    if (Math.abs(dx)>48 && Math.abs(dx)>Math.abs(dy)*1.5) slide(dx<0?1:-1);
+    swipe=null;
+  }, {passive:true});
+
   // Places Strip
   function renderStrip() {
     if (!D) return;
     const cats = [["all", t("allCats")], ...Object.entries(D.cats).map(([k, v]) => [k, lang === "gu" ? v[1] : v[0]])];
-    const items = D.places.filter((p) => (activeCat === "all" || p.cat === activeCat) && (activeEpoch === "all" || p.epoch === activeEpoch));
+    cats.splice(1,0,["saved",pick("Saved","સાચવેલ")+" · "+saved.size]);
+    if (shared.size) cats.splice(1,0,["shared",pick("Shared picks","મળેલી યાદી")]);
+    const items = collection();
+    const empty = activeCat==="saved" && !saved.size
+      ? pick("Tap Save on a place card to start your list.","યાદી બનાવવા સ્થળના કાર્ડ પર સાચવો દબાવો.")
+      : pick("No places in this era.","આ યુગમાં કોઈ સ્થળ નથી.");
 
     strip.innerHTML = `
       <div class="strip-filters">
+        ${activeCat==="saved" && items.length ? `<button class="cat-pill share-picks">${pick("Copy list link","યાદીની લિંક કૉપી કરો")}</button>`:""}
         ${cats.map(([k, label]) => `<button type="button" class="cat-pill ${activeCat === k ? "on" : ""}" data-cat="${k}">${esc(label)}</button>`).join("")}
       </div>
       <div class="strip-inner">
         <button class="strip-go" type="button" data-dir="-1" aria-label="Earlier">${ICONS.left}</button>
         <ol class="strip-row">
+          ${items.length?"":`<li class="empty-places">${empty}</li>`}
           ${items.map((p) => `
             <li>
               <button class="pc" type="button" data-n="${p.n}" aria-current="${current && current.n === p.n ? "true" : "false"}">
-                <img src="${esc(p.img)}" alt="${esc(pname(p))}" loading="lazy" width="72" height="54">
+                <img src="${thumb(p)}" alt="" loading="lazy" width="72" height="54">
                 <span class="pc-t">
                   <span class="num">#${p.n} · ${esc(p.era)}</span>
                   <b>${esc(pname(p))}</b>
@@ -525,9 +610,15 @@
   }
 
   strip.addEventListener("click", (e) => {
+    if (e.target.closest(".share-picks")) {
+      const url = new URL(location.pathname,location.origin);
+      url.searchParams.set("picks",collection().map(p=>p.slug).join(","));
+      return copyUrl(url.href);
+    }
     const catBtn = e.target.closest(".cat-pill");
     if (catBtn) {
       activeCat = catBtn.dataset.cat;
+      writeUrl();
       renderStrip();
       declutter();
       return;
@@ -562,7 +653,7 @@
       $$(".pc", strip).forEach((el) => el.setAttribute("aria-current", +el.dataset.n === p.n ? "true" : "false"));
     }
     const open = isOpenNow(p);
-    const extent = {"atal-bridge": 640, "kankaria-lake": 1450, "narendra-modi-stadium": 670, "svpi-airport": 3000};
+    const extent = {"atal-bridge": 640, "ellis-bridge": 820, "subhash-bridge": 910, "kankaria-lake": 1450, "narendra-modi-stadium": 670, "svpi-airport": 3000};
     const room = innerWidth>760 ? innerWidth-410 : innerWidth;
     const z = zOverride || LOGICAL_W * room / innerWidth / (extent[p.slug] || (p.cat==="areas" ? 1400 : 390));
     showDock(`
@@ -571,19 +662,45 @@
         <button class="icon-btn" type="button" data-act="close" aria-label="${t("close")}">${ICONS.x}</button>
       </div>
       <div class="dock-body">
-        <img class="place-hero" src="${esc(p.img)}" alt="${esc(pname(p))}">
+        <button class="art-open" type="button" aria-label="${pick("Expand illustration","ચિત્ર મોટું જુઓ")}">
+          <img class="place-hero" src="${esc(p.img)}" srcset="${esc(p.img)} 800w, ${large(p)} 1600w"
+            sizes="(max-width:760px) calc(100vw - 50px), 332px" alt="${esc(pname(p))}" width="800" height="500">
+          <span>${ICONS.full}</span>
+        </button>
         <div class="meta-badges">
           <span class="badge era">${esc(p.era)}</span>
-          <span class="badge ${open ? "open" : "closed"}">${open ? t("openNow") : t("closedNow")}</span>
+          <span class="badge ${open ? "open" : "closed"}">${open===null ? pick("Check local access","સ્થાનિક માહિતી તપાસો") : open ? t("openNow") : t("closedNow")}</span>
         </div>
         <p style="font-weight:600;color:#fff5e6">${esc(p.highlight)}</p>
         <p>${esc(lang === "gu" && p.blurbGu ? p.blurbGu : p.blurb)}</p>
         <div class="dock-actions">
-          <button type="button" class="btn primary" id="dock-center">${t("center")}</button>
+          <button type="button" class="btn" id="save-place"></button>
+          <button type="button" class="btn" id="dock-center">${t("center")}</button>
           <button type="button" class="btn" id="dock-share">${t("share")}</button>
         </div>
+        <div class="nearby"><h3>${pick("Explore nearby","નજીકનાં સ્થળો")}</h3>${nearby(p)}</div>
       </div>
     `, "place");
+    const save = $("#save-place");
+    function refreshSave() {
+      const on = saved.has(p.slug);
+      save.setAttribute("aria-pressed", String(on));
+      save.innerHTML = ICONS.memories+(on?pick("Saved","સાચવેલ"):pick("Save","સાચવો"));
+    }
+    refreshSave();
+    save.onclick = () => {
+      if (saved.has(p.slug)) saved.delete(p.slug); else saved.add(p.slug);
+      store.set("pa-saved",[...saved].join(","));
+      refreshSave();
+      if (!strip.hidden) renderStrip();
+      declutter();
+      toast(saved.has(p.slug)?pick("Saved in Places → Saved","સ્થળો → સાચવેલમાં ઉમેર્યું"):pick("Removed from Saved","યાદીમાંથી દૂર કર્યું"));
+    };
+    $(".art-open").onclick = () => openGallery(p);
+    $(".nearby").onclick = e => {
+      const button = e.target.closest("[data-near]");
+      if (button) openPlace(D.places.find(q=>q.n===Number(button.dataset.near)));
+    };
     $("#dock-center")?.addEventListener("click", () => flyTo(p.x, p.y, z));
     $("#dock-share")?.addEventListener("click", shareCurrent);
     flyTo(p.x, p.y, z, instant);
@@ -598,7 +715,7 @@
         <button class="icon-btn" type="button" data-act="close" aria-label="${t("close")}">${ICONS.x}</button>
       </div>
       <div class="dock-body">
-        <p><b>Pixel Amdavad</b> is an interactive isometric pixel-art map of Greater Ahmedabad, Gujarat — spanning from Motera Stadium and SVPI Airport in the north to Sarkhej Roza and Kankaria Lake in the south.</p>
+        <p><b>Aapdu Amdavad</b> is an interactive isometric illustrated map of Greater Ahmedabad, Gujarat — spanning from Motera Stadium and SVPI Airport in the north to Sarkhej Roza and Kankaria Lake in the south.</p>
         <h3>How it works</h3>
         <p>Zoom in to see balconies, rooftops and shopfronts drawn in your browser. The map uses 303,075 building footprints from OpenStreetMap and Overture. Heights, colours and architectural details are illustrative. The moving street traffic and riverboats are simulated.</p>
         <p>Find the hidden patang in Daily Kite. Everyone gets the same clue each day at midnight in Ahmedabad.</p>
@@ -829,12 +946,16 @@
   async function shareCurrent() {
     const [x, y, z] = centre();
     const [lon, lat] = px2ll(x, y);
+    if (activeCat==="shared" && !current) return copyUrl(location.href);
     const url = location.origin + location.pathname + (current ? `#${current.slug}` : `?lat=${lat.toFixed(5)}&lng=${lon.toFixed(5)}&zoom=${z.toFixed(2)}`);
+    return copyUrl(url);
+  }
+  async function copyUrl(url) {
     try {
       await navigator.clipboard.writeText(url);
       toast(t("copied"));
     } catch {
-      toast(url, 4000);
+      window.prompt(pick("Copy this link","આ લિંક કૉપી કરો"), url);
     }
   }
 
@@ -887,7 +1008,10 @@
   }
 
   // Tool click handlers
-  toolEls.places.addEventListener("click", () => (strip.hidden ? showPlaces() : closePlaces()));
+  toolEls.places.addEventListener("click", () => {
+    if (!dock.hidden && innerWidth<=980) { closeDock();showPlaces();return; }
+    if (strip.hidden) showPlaces(); else closePlaces();
+  });
   toolEls.metro.addEventListener("click", () => window.icMetro?.toggle?.());
   toolEls.bus.addEventListener("click", () => window.icBus?.toggle?.());
   toolEls.flights.addEventListener("click", () => window.icFlights?.toggle?.());
@@ -981,6 +1105,11 @@
     if (lat>=south && lat<=north && lng>=west && lng<=east) {
       const [x, y] = ll2px(lng, lat);
       flyTo(x, y, Number.isFinite(z) && z>0 ? Math.max(v.viewport.getMinZoom(), Math.min(z,v.viewport.getMaxZoom())) : 3.5, true);
+    } else if (shared.size && D.places.some(p=>shared.has(p.slug))) {
+      activeCat="shared";
+      showPlaces();
+      const first=collection()[0];
+      flyTo(first.x,first.y,LOGICAL_W/1150,true);
     } else if (hit) {
       openPlace(hit, true);
     } else {

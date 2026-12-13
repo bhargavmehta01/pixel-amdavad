@@ -1,5 +1,5 @@
 /**
- * Pixel Amdavad — Living City Layer
+ * Aapdu Amdavad — Living City Layer
  * Animated Kankaria Lake Toy Train (Atal Express), Sabarmati Akshar River Cruise & boats,
  * and live green-yellow Ahmedabad auto-rickshaws & cars on main avenues.
  */

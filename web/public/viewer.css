@@ -1060,3 +1060,56 @@ body:has(:is(#metro-card,#bus-card,#flight-card):not([hidden])) .explore {z-inde
   #metro-card,#flight-card,#bus-card {bottom:96px!important}
   .pin:not(.on) .b .nm {max-width:150px}
 }
+
+/* Place illustrations, gallery and personal collections */
+.logo {display:grid;grid-template-columns:36px auto;gap:1px 9px;padding:5px 16px 5px 10px}
+.logo .kite {grid-row:1/3}
+.logo-en {line-height:1.05}
+.logo-gu {display:inline;grid-column:2;border:none;padding:0;font-size:12px;line-height:1.2}
+.art-open {position:relative;display:block;width:100%;margin:0 0 13px;border:0;padding:0;cursor:zoom-in;border-radius:12px;overflow:hidden;background:#f1ddb9}
+.art-open .place-hero {display:block;width:100%;height:auto;max-height:none;border:0;margin:0}
+.art-open span {display:grid;place-items:center;position:absolute;bottom:9px;right:9px;width:32px;height:32px;background:#113e3de6;color:white;border-radius:50%}
+.art-open svg,.near svg,#save-place svg {height:16px;width:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.art-open:hover span {background:#0b2928}
+.dock[data-mode=place] .dock-body {scrollbar-width:thin}
+.dock[data-mode=place] .dock-actions {gap:6px}
+.dock[data-mode=place] .btn {padding:8px 10px;justify-content:center;flex:auto;min-height:37px}
+#save-place,.share-picks {background:#ffbf61;border-color:transparent;color:#143f3b;font-weight:600}
+#save-place[aria-pressed=true] {color:#123f3d;background:#d9efe0}
+#save-place[aria-pressed=true] svg {fill:#db623d;stroke:#db623d}
+.nearby {margin-top:20px}
+.nearby h3 {color:#ffc36c;text-transform:none;font-size:14px;letter-spacing:0}
+.near {display:flex;align-items:center;text-align:left;gap:9px;background:none;color:inherit;border:0;border-top:1px solid #fff2;cursor:pointer;font:500 13px var(--font-sans);width:100%;padding:9px 0}
+.near:hover {background:#ffffff0d}
+.near span {flex:1}
+.near small {font:500 12px var(--font-sans);white-space:nowrap;color:#d9d9be}
+.near img {width:48px;height:36px;object-fit:cover;border-radius:6px}
+.near svg {width:12px}
+.empty-places {padding:14px 4px;align-self:center;font-size:14px}
+#gallery {max-width:94vw;width:min(1120px,calc((100dvh - 138px)*1.6));border:0;color:var(--pine);background:var(--paper);border-radius:20px;padding:0;box-shadow:0 10px 80px #061b1ab3}
+#gallery::backdrop {background:#0a2626cd;backdrop-filter:blur(6px)}
+#gallery .gallery-image {background:#f1ddb9;aspect-ratio:1.6;touch-action:pan-y pinch-zoom}
+#gallery img {width:100%;height:100%;display:block;object-fit:contain}
+#gallery footer {display:flex;align-items:center;gap:18px;padding:16px 24px}
+#gallery footer>div:first-child {flex:1}
+#gallery small {font:500 13px var(--font-sans);color:#59716b}
+#gallery h2 {font:600 23px var(--font-disp);margin:3px 0 0}
+#gallery .step {display:flex;gap:6px}
+#gallery .icon-btn {width:40px;height:40px;color:var(--pine);background:#e9e7dc;border:none}
+#gallery .icon-btn:hover {background:#dddacd}
+#gallery .icon-btn svg {width:18px;height:18px}
+#gallery [data-gallery=close] {position:absolute;top:12px;right:12px;background:#fffcef}
+#gallery .btn {min-height:40px;background:var(--pine);color:var(--paper);padding:8px 16px;border-radius:12px}
+@media(max-width:760px) {
+  .logo {grid-template-columns:27px auto;padding:4px 9px;gap:0 5px}
+  .logo-gu {font-size:10px}
+  .logo-en {font-size:16px}
+  .dock[data-mode=place] {max-height:47dvh}
+  .art-open .place-hero {height:clamp(134px,21dvh,245px);object-fit:cover}
+  #gallery {width:94vw;max-height:94dvh}
+  #gallery footer {padding:14px 16px;flex-wrap:wrap;gap:12px}
+  #gallery footer>div:first-child {flex:0 0 100%}
+  #gallery h2 {font-size:19px}
+  #gallery .step {margin-left:auto}
+  #gallery [data-gallery=close] {width:34px;height:34px;top:8px;right:8px}
+}

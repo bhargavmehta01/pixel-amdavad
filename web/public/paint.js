@@ -384,6 +384,54 @@ async function renderTile(level,col,row,exporting=false) {
     g.restore();
   }
   icons.forEach(landmark);
+  // Projected OSM endpoints in atlas units. Draw the heritage span down
+  // the middle of the newer carriageways, and the works on Subhash Bridge.
+  function crossing(ax,ay,bx,by,works) {
+    if(X+span<ax-36 || X>bx+36 || Y+span<Math.min(ay,by)-155 || Y>Math.max(ay,by)+70)return;
+    g.save();
+    const w=bx-ax, n=works?10:12, length=w/n;
+    g.transform(1,(by-ay)/w,0,1,ax,ay);
+    if(works)line('#214c6055',42,7,30,w+7,30);
+    for(let i=1;i<n;i++){
+      const u=i*length;
+      rect('#967463',u-8,0,16,35);
+      rect('#d0ac88',u-5,0,11,35);
+      oval('#ffe2ae',u,0,12,7);
+    }
+    for(let i=0;i<n;i++){
+      if(works && (i===4 || i===5))continue;
+      const u=i*length;
+      rect(works?'#8c766a':'#5e4843',u,-5,length,works?23:14);
+      rect(works?'#dec5a0':'#c48569',u,-13,length,works?22:16);
+      if(works){
+        for(let k=0;k<7;k++)rect(k%2?ink:'#ffba3a',u+length*k/7,6,length/7,6);
+      }else{
+        for(const h of [-12,4]){
+          for(let j=0;j<=8;j++){
+            const t=j/8,x=u+t*length,top=h-23*Math.sin(t*Math.PI);
+            line('#683e36',2.2,x,h,x,top);
+            if(j)line('#a64a32',4,x-length/8,h-23*Math.sin((t-.125)*Math.PI),x,top);
+          }
+          line('#ffe0a5',1.8,u,h,u+length,h);
+        }
+      }
+    }
+    if(works){
+      for(const side of [-1,1]){
+        g.save();g.translate(w/2+side*length*1.4,0);g.scale(-side,1);
+        line(ink,2,-27,-83,0,-112,106,-83);
+        line('#e28226',9,0,0,0,-110);
+        line('#ffbf2c',7,-32,-83,112,-83);
+        line(ink,1.5,89,-83,89,-39);
+        rect('#e58327',83,-40,12,7);
+        rect('#315563',-8,-80,22,13);
+        g.restore();
+      }
+    }
+    g.restore();
+  }
+  crossing(37174.2,19582,38138.7,19176.3,false);
+  crossing(30853.5,13838.5,31985.9,14052.6,true);
   const out=new OffscreenCanvas(512,512);
   out.getContext('2d',{alpha:false}).drawImage(paper,-bleed,-bleed);
   if(exporting)return out;

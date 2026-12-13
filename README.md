@@ -1,6 +1,6 @@
-# Pixel Amdavad (`amdavad.mehtaghar.com`)
+# [Aapdu Amdavad · આપણું અમદાવાદ](https://amdavad.mehtaghar.com/)
 
-An interactive, zoomable isometric pixel-art map of **Amdavad (Ahmedabad), Gujarat** — India's first UNESCO World Heritage City — rendered from OpenStreetMap geometry and enriched with heritage walks, old kitchens & food trails, live transit, Uttarayan kites, night glow, and community memories.
+An interactive, zoomable illustrated isometric map of **Amdavad (Ahmedabad), Gujarat** — India's first UNESCO World Heritage City — rendered from OpenStreetMap geometry and enriched with heritage walks, old kitchens & food trails, live transit, Uttarayan kites, night glow, and community memories.
 
 Inspired by [pixelchennai.com](https://pixelchennai.com/) and [iamdavad.com](https://www.iamdavad.com/).
 
@@ -8,19 +8,21 @@ Inspired by [pixelchennai.com](https://pixelchennai.com/) and [iamdavad.com](htt
 
 Atal Bridge is the starting point. Shared coordinates and place links still take precedence. Zoom out for the city or go in close to see shopfronts, balconies and courtyard buildings. The eye button hides the controls. Tap the map to restore them. **Daily Kite** sets one bilingual clue per day in Ahmedabad time and records the catch on the device.
 
+Tap a place illustration for the full 1600 × 1000 gallery. Swipe or use the arrow keys to browse. **Explore nearby** uses straight-line distances between map pins. **Places → Saved** keeps an ordered list in this browser. **Copy list link** shares a snapshot of the selected places in the URL. Opening it leaves the recipient's saved list unchanged.
+
 The illustrated map uses real footprints with estimated heights, stylized architecture and simulated street traffic. The train follows the Kankaria promenade and the boats follow the river centreline. These animations are illustrative. They do not track individual vehicles.
 
 ### Run the checked-in build
 
 From `worker/`, run `npx wrangler d1 execute pixel-amdavad-db --local --file schema.sql`, then `npx wrangler dev --local --port 8765`. The app uses Worker static assets for the new map. The Worker still retrieves legacy blueprint tiles, transit data and the minimap from the pinned GitHub revision. The local D1 database is separate from production.
 
-Run `python3 scripts/check_atlas.py` from the repository root to check the generated files, or add `--url http://127.0.0.1:8765/` for a browser smoke test with Python Playwright and Chrome.
+Run `python3 scripts/check_atlas.py` from the repository root with Pillow installed to check the generated files, or add `--url http://127.0.0.1:8765/` for a browser smoke test with Python Playwright and Chrome.
 
 ### Rebuild illustrated tiles
 
 1. Generate the OSM extracts and projection metadata with the pipeline below. To match the published coverage, supply the Overture Maps buildings GeoParquet extract from release `2026-11-18.0` for `72.500,22.982,72.655,23.112` as `.cache/overture_buildings.parquet`.
 2. In `pipeline/`, run `uv run python build_data.py`, then `uv run python build_atlas.py`. Geometry, world-space drawing order and stable random seeds are packed into 2,048 gzip-compressed geographic cells. Each cell includes intersecting features and a small margin. Serve the .bin files as binary data without adding a gzip content-encoding header.
-3. With Chrome installed, run `uv run --with playwright python bake_atlas.py`. It uses the same Canvas painter as the browser to bake overview WebPs and all place thumbnails. Rebuild these whenever geometry or the painter changes.
+3. With Chrome installed, run `uv run --with playwright python bake_atlas.py`. It uses the same Canvas painter as the browser to bake overview WebPs and all place thumbnails. Rebuild these whenever geometry or the painter changes. To update just the 77 place illustrations, run `uv run --with playwright python bake_places.py` in the same directory. This renders each frame from the geometry, then exports three WebP sizes for previews, cards and the gallery.
 
 The viewer keeps a 32,768-unit coordinate system. Levels 9–15 use the static overview. At levels 16–19 a worker draws the visible cells at the requested scale. The top level spans 524,288 pixels virtually, with no city-sized bitmap in memory. Browsers without the required canvas or decompression support fall back to the overview.
 

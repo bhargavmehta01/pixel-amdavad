@@ -1,5 +1,5 @@
 /**
- * Pixel Amdavad — Map Issue / Landmark Suggestion Reports (/api/reports)
+ * Aapdu Amdavad — Map Issue / Landmark Suggestion Reports (/api/reports)
  * Includes "Take it back" support matching Pixel Chennai's report.take-back.
  */
 (() => {

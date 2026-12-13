@@ -3,20 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Pixel Amdavad · પિક્સેલ અમદાવાદ</title>
-<meta name="description" content="Greater Amdavad (Ahmedabad) as one explorable isometric pixel-art map — from Sarkhej Roza to Motera Stadium, Walled City pols, Sabarmati Riverfront, live transit, and food trails.">
+<title>Aapdu Amdavad · આપણું અમદાવાદ</title>
+<meta name="description" content="Greater Amdavad (Ahmedabad) as one explorable illustrated isometric map — from Sarkhej Roza to Motera Stadium, Walled City pols, Sabarmati Riverfront, live transit, and food trails.">
 <meta name="theme-color" content="#fcf7ed">
 <link rel="canonical" href="https://amdavad.mehtaghar.com/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Pixel Amdavad">
-<meta property="og:title" content="Pixel Amdavad · Interactive Isometric Map of Ahmedabad">
-<meta property="og:description" content="Explore UNESCO-listed Amdavad in a miniature isometric city: 65+ monuments &amp; old kitchens, Metro &amp; BRTS Janmarg, AMD skies, heritage walks &amp; Uttarayan kites.">
+<meta property="og:site_name" content="Aapdu Amdavad">
+<meta property="og:title" content="Aapdu Amdavad · Interactive Isometric Map of Ahmedabad">
+<meta property="og:description" content="Explore a miniature Ahmedabad. Save your favourite places, ride the Metro, follow food trails and find the daily kite.">
 <meta property="og:url" content="https://amdavad.mehtaghar.com/">
-<meta property="og:image" content="https://amdavad.mehtaghar.com/og.jpg">
+<meta property="og:image" content="https://amdavad.mehtaghar.com/og.jpg?v=aapdu">
+<meta property="og:image:alt" content="Aapdu Amdavad · આપણું અમદાવાદ. An illustration of the kite-inspired Atal Bridge over the Sabarmati.">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://amdavad.mehtaghar.com/og.jpg">
+<meta name="twitter:image" content="https://amdavad.mehtaghar.com/og.jpg?v=aapdu">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -26,13 +27,13 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/openseadragon/4.1.0/openseadragon.min.js"></script>
 </head>
 <body>
-<div id="map" role="application" aria-label="Isometric pixel-art map of Greater Amdavad. Drag to pan, scroll or pinch to zoom."></div>
+<div id="map" role="application" aria-label="Illustrated isometric map of Greater Amdavad. Drag to pan, scroll or pinch to zoom."></div>
 
 <header class="brand">
-  <a class="logo chip" href="/" aria-label="Pixel Amdavad, reset view">
+  <a class="logo chip" href="/" aria-label="Aapdu Amdavad, reset view">
     <img class="kite" src="/favicon.svg" width="35" height="35" alt="">
-    <span class="logo-en">Pixel Amdavad</span>
-    <span class="logo-gu" lang="gu">અમદાવાદ</span>
+    <span class="logo-en">Aapdu Amdavad</span>
+    <span class="logo-gu" lang="gu">આપણું અમદાવાદ</span>
   </a>
   <div class="presence chip" role="status" hidden><i class="dot" aria-hidden="true"></i><span></span></div>
   <div class="era-pill chip" id="era-pill" hidden></div>
@@ -68,6 +69,16 @@
 
 <div class="toast" role="status" aria-live="polite"></div>
 
+<dialog id="gallery" aria-labelledby="gallery-name">
+  <div class="gallery-image"><img alt=""></div>
+  <button class="icon-btn" data-gallery="close"></button>
+  <footer>
+    <div aria-live="polite"><small></small><h2 id="gallery-name"></h2></div>
+    <button class="btn primary" data-gallery="visit"></button>
+    <div class="step"><button class="icon-btn" data-gallery="prev"></button>
+    <button class="icon-btn" data-gallery="next"></button></div>
+  </footer>
+</dialog>
 <script src="/atlas.js"></script>
 <script src="/viewer.js"></script>
 <script src="/moods.js" defer></script>
@@ -80,5 +91,6 @@
 <script src="/fun.js" defer></script>
 <script src="/memories.js" defer></script>
 <script src="/report.js" defer></script>
+
 </body>
 </html>

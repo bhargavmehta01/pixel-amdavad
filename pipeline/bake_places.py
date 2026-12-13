@@ -1,0 +1,85 @@
+"""Render original, individually framed place illustrations at three display sizes.
+Run with the same Python environment as bake_atlas.py. No overview crops.
+"""
+import asyncio
+import base64
+import json
+from functools import partial
+from http.server import ThreadingHTTPServer
+from threading import Thread
+from playwright.async_api import async_playwright
+
+from bake_atlas import Assets, ROOT, DEST
+
+# Camera width in logical map units, followed by horizontal and vertical offsets.
+# Wider frames keep the entire lake, bridges and stadium visible.
+FRAMES = {
+    "atal-bridge": (446, 0, -13), "narendra-modi-stadium": (450, 0, -4),
+    "kankaria-lake": (1080, 0, 4), "vastrapur-lake": (590, 0, 0),
+    "jama-masjid": (248, 0, -14), "teen-darwaja": (115, 5, -14),
+    "bhadra-fort": (140, 0, -15), "sidi-saiyyed-mosque": (115, 2, -17),
+    "sidi-bashir-minars": (114, 0, -18), "manek-chowk": (155, 42, 8),
+    "nid-paldi": (236, 0, -19), "svpi-airport": (1080, 0, 0),
+    "ellis-bridge": (654, 0, -7), "subhash-bridge": (748, 0, -6),
+    "sabarmati-riverfront-park": (415, 0, 0), "parimal-garden": (390, 0, 0),
+    "induben-khakhrawala": (158, 0, -24), "law-garden": (416, 0, 0),
+    "tagore-memorial-hall": (395, 0, -24), "dada-harir-vav": (410, 0, -10),
+    "sabarmati-ashram": (540, 0, -24), "iim-ahmedabad": (400, 0, 36),
+    "isro-sac": (500, 0, -24), "sanskar-kendra": (424, 0, 0),
+}
+DRAW = """async ({x,y,width})=>{
+  const level=Math.min(19, Math.max(16, 15+Math.ceil(Math.log2(2200/width))));
+  const scale=2**(level-15);
+  const w=Math.round(width*scale), h=Math.round(w*5/8);
+  const left=Math.round(x*scale-w/2), top=Math.round(y*scale-h/2);
+  const master=new OffscreenCanvas(w,h), ctx=master.getContext("2d");
+  for(let cy=Math.floor(top/512);cy*512<top+h;cy++){
+    for(let cx=Math.floor(left/512);cx*512<left+w;cx++){
+      const tile=await renderTile(level,cx,cy,true);
+      ctx.drawImage(tile,cx*512-left,cy*512-top);
+      tile.width=tile.height=1;
+    }
+  }
+  const result={};
+  for(const [target,W,H,quality] of [['large',1600,1000,.935],['places',800,500,.94],['thumb',288,216,.94]]){
+    const dst=new OffscreenCanvas(W,H), g=dst.getContext("2d");
+    g.imageSmoothingQuality="high";
+    const crop=Math.min(w,h*W/H);
+    g.drawImage(master,(w-crop)/2,0,crop,h,0,0,W,H);
+    const b=await dst.convertToBlob({type:"image/webp",quality});
+    result[target]=await new Promise(done=>{
+      const r=new FileReader(); r.onload=()=>done(r.result.split(',')[1]); r.readAsDataURL(b);
+    });
+  }
+  return result;
+}"""
+
+
+async def bake_places():
+    for sub in ['large','places','thumb']:
+        (DEST/sub).mkdir(exist_ok=True,parents=True)
+    places=json.loads((ROOT/'viewer_data.json').read_text())['places']
+    server=ThreadingHTTPServer(('127.0.0.1',0),partial(Assets,directory=str(ROOT)))
+    Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        async with async_playwright() as pw:
+            browser=await pw.chromium.launch(channel='chrome',args=['--disable-gpu'])
+
+            async def draw():
+                page=await browser.new_page()
+                await page.goto(f'http://127.0.0.1:{server.server_port}/paint.js')
+                await page.add_script_tag(url='/paint.js')
+                while places:
+                    p=places.pop()
+                    width,dx,dy=FRAMES.get(p['slug'],({'food':155,'areas':315}.get(p['cat'],205),0,-16))
+                    sizes=await page.evaluate(DRAW,dict(width=width,x=p['x']+dx,y=p['y']+dy))
+                    for sub,encoded in sizes.items():
+                        (DEST/sub/f"{p['slug']}.webp").write_bytes(base64.b64decode(encoded))
+            await asyncio.gather(*(draw() for _ in range(3)))
+            await browser.close()
+    finally:
+        server.shutdown()
+
+
+if __name__=='__main__':
+    asyncio.run(bake_places())

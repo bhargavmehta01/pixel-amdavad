@@ -1,5 +1,5 @@
 /**
- * Pixel Amdavad — Community Memory Pins backed by Cloudflare D1 (/api/memories)
+ * Aapdu Amdavad — Community Memory Pins backed by Cloudflare D1 (/api/memories)
  * Features zoom-aware clustering (36 px screen radius), year validation (1900..current),
  * and owner "Take it back" deletion via localStorage token.
  */

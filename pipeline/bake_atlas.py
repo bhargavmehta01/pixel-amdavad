@@ -9,7 +9,6 @@ from pathlib import Path
 from threading import Thread
 from playwright.async_api import async_playwright
 from PIL import Image
-import json
 
 ROOT = Path(__file__).resolve().parent.parent / 'web/public'
 DEST = ROOT / 'overview'
@@ -69,13 +68,9 @@ def pyramid():
                 patch=mosaic(level+1,i*1024-6,j*1024-6,w*2+12,h*2+12)
                 small=patch.resize((w+6,h+6), Image.Resampling.LANCZOS).crop((3,3,w+3,h+3))
                 small.save(dst/f'{i}_{j}.webp',quality=93)
-    (DEST/'places').mkdir(exist_ok=True)
-    for p in json.loads((ROOT/'viewer_data.json').read_text())['places']:
-        im=mosaic(15,round(p['x'])-256,round(p['y'])-165,512,330)
-        im.save(DEST/'places'/f"{p['slug']}.webp",quality=90)
-
-
 if __name__=='__main__':
     (DEST/'15').mkdir(parents=True,exist_ok=True)
     asyncio.run(bake())
     pyramid()
+    from bake_places import bake_places
+    asyncio.run(bake_places())
