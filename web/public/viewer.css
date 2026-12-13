@@ -1106,7 +1106,7 @@ body:has(:is(#metro-card,#bus-card,#flight-card):not([hidden])) .explore {z-inde
   .logo {grid-template-columns:27px auto;padding:4px 9px;gap:0 5px}
   .logo-gu {font-size:10px}
   .logo-en {font-size:16px}
-  .dock[data-mode=place] {max-height:47dvh}
+  .dock[data-mode=place] {max-height:min(47dvh,max(175px,calc(100dvh - 325px)))}
   #gallery {width:94vw;max-height:94dvh}
   #gallery footer {padding:14px 16px;flex-wrap:wrap;gap:12px}
   #gallery footer>div:first-child {flex:0 0 100%}

@@ -288,7 +288,7 @@
     v.addHandler(ev, stopFly);
   }
 
-  function flyTo(x, y, z = 4.2, instant = false) {
+  function flyTo(x, y, z = 4.2, instant = false, place = null) {
     if (!baseItem()) return;
     z=Math.max(v.viewport.getMinZoom(), Math.min(z,v.viewport.getMaxZoom()));
     const pt = toVp(x, y);
@@ -297,7 +297,16 @@
     const sh = innerWidth<=760 && !dock.hidden ? Math.min(dock.offsetHeight+28,innerHeight*.43) : !strip.hidden ? strip.offsetHeight + 12 : 0;
     // Never let UI offsets fling a low-zoom mobile overview outside the city.
     const transit = ["bus","rail","airport"].includes(dock.dataset.mode);
-    const offset = transit ? Math.max(0,sh/2-20) : Math.min(sh/2, z*W*.065);
+    let offset = transit ? Math.max(0,sh/2-20) : Math.min(sh/2, z*W*.065);
+    if(place && innerWidth<=760 && !dock.hidden){
+      // Share the visible band between the search bar and the bottom sheet.
+      // Leave space for the pin above the roof and for the base below its point.
+      const top=164, bottom=dock.offsetTop-10, height=Math.max(1,bottom-top);
+      const limit=Math.min(innerHeight*.32,height*.76)/place.clearance;
+      z=Math.max(v.viewport.getMinZoom(),Math.min(z,limit*LOGICAL_W/W));
+      const lift=z*W/LOGICAL_W*place.clearance;
+      offset=innerHeight/2-(top+bottom+lift*.72)/2;
+    }
     const c = new OpenSeadragon.Point(pt.x - Math.min(dw/2/(z*W),.14), pt.y + offset/(z*W));
     stopFly();
     const hw=.5/z, hh=hw*innerHeight/W;
@@ -696,9 +705,9 @@
       const button = e.target.closest("[data-near]");
       if (button) openPlace(D.places.find(q=>q.n===Number(button.dataset.near)));
     };
-    $("#dock-center")?.addEventListener("click", () => flyTo(p.x, p.y, z));
+    $("#dock-center")?.addEventListener("click", () => flyTo(p.x, p.y, z, false, p));
     $("#dock-share")?.addEventListener("click", shareCurrent);
-    flyTo(p.x, p.y, z, instant);
+    flyTo(p.x, p.y, z, instant, p);
     declutter();
     writeUrl();
   }

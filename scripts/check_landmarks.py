@@ -164,6 +164,17 @@ def check(browser, base, width):
         assert slug in page.locator(".place-hero").get_attribute("src")
         assert page.locator(".pin.on .b").bounding_box()["y"] > 108, slug
         page.locator(".dock [data-act=close]").click()
+    if mobile:
+        page.set_viewport_size({"width":width,"height":700})
+        page.wait_for_function("viewer.container.clientHeight===700")
+        page.evaluate("()=>paApp.openPlace(paApp.data.places.find(p=>p.slug==='sidi-bashir-minars'),true)")
+        page.wait_for_function("""()=>{
+          const p=paApp.current, badge=p.pin.querySelector('.b').getBoundingClientRect();
+          const at=viewer.viewport.pixelFromPoint(paApp.toVp(p.x,p.y),true);
+          const scale=viewer.viewport.getZoom(true)*innerWidth/paApp.LOGICAL_W;
+          return badge.top>108 && badge.bottom<at.y-31*scale
+              && at.y+6*scale<document.querySelector('.dock').offsetTop;
+        }""",timeout=3000)
     # All cards must show their own image, marker type and external reference.
     count = page.evaluate("""async ()=>{
       for (const p of paApp.data.places) {
