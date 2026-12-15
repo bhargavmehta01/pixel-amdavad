@@ -219,8 +219,10 @@
   let activeEpoch = "all";
   let spotPin = null;
 
-  const baseItem = () => v.world.getItemAt(0);
-  const planItem = () => v.world.getItemAt(aiHasTiles ? 2 : 1);
+  let baseLayerItem = null;
+  let planLayerItem = null;
+  const baseItem = () => baseLayerItem || v.world.getItemAt(0);
+  const planItem = () => planLayerItem || v.world.getItemAt(v.world.getItemCount() - 1);
 
   fetch("/ai_cover.json")
     .then((r) => (r.ok ? r.json() : null))
@@ -230,32 +232,42 @@
       for (const [lvl, keys] of Object.entries(cover.tiles)) {
         aiTileSets[Number(lvl)] = new Set(keys);
       }
-      v.addTiledImage({
-        tileSource: {
-          width: cover.width || 65536,
-          height: cover.height || 32768,
-          tileSize: cover.tileSize || 512,
-          tileOverlap: 0,
-          minLevel: cover.minLevel || 12,
-          maxLevel: cover.maxLevel || 16,
-          getTileUrl(level, x, y) {
-            const keys = aiTileSets[level];
-            const k = `${x}_${y}`;
-            if (!keys || !keys.has(k)) return null;
-            return `/tiles/amdavad_ai_files/${level}/${k}.webp?v=${cover.version || 1}`;
+      const mountAiLayer = () => {
+        if (aiLayerItem) return;
+        if (!baseLayerItem && v.world.getItemAt(0)) baseLayerItem = v.world.getItemAt(0);
+        if (!planLayerItem && v.world.getItemAt(1)) planLayerItem = v.world.getItemAt(1);
+        v.addTiledImage({
+          tileSource: {
+            width: cover.width || 65536,
+            height: cover.height || 32768,
+            tileSize: cover.tileSize || 512,
+            tileOverlap: 0,
+            minLevel: cover.minLevel || 12,
+            maxLevel: cover.maxLevel || 16,
+            getTileUrl(level, x, y) {
+              const keys = aiTileSets[level];
+              const k = `${x}_${y}`;
+              if (!keys || !keys.has(k)) return null;
+              return `/tiles/amdavad_ai_files/${level}/${k}.webp?v=${cover.version || 1}`;
+            },
           },
-        },
-        width: 1,
-        x: 0,
-        y: 0,
-        index: 1,
-        opacity: layerMode === "ai" ? 1 : 0,
-        success(ev) {
-          aiLayerItem = ev.item;
-          aiHasTiles = true;
-          syncLayerState();
-        },
-      });
+          width: 1,
+          x: 0,
+          y: 0,
+          index: 1,
+          opacity: layerMode === "ai" ? 1 : 0,
+          success(ev) {
+            aiLayerItem = ev.item;
+            aiHasTiles = true;
+            syncLayerState();
+          },
+        });
+      };
+      if (v.world.getItemCount() >= 2) {
+        mountAiLayer();
+      } else {
+        v.addOnceHandler("open", mountAiLayer);
+      }
     })
     .catch(() => {});
 
