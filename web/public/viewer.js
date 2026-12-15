@@ -227,7 +227,8 @@
   fetch("/ai_cover.json")
     .then((r) => (r.ok ? r.json() : null))
     .then((cover) => {
-      if (!cover?.tiles?.["16"]?.length) return;
+      const maxL = String(cover?.maxLevel || 15);
+      if (!cover?.tiles?.[maxL]?.length) return;
       const aiTileSets = {};
       for (const [lvl, keys] of Object.entries(cover.tiles)) {
         aiTileSets[Number(lvl)] = new Set(keys);
