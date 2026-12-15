@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS memories (
   token TEXT NOT NULL,
   flags INTEGER NOT NULL DEFAULT 0,
   hidden INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'approved',
   created_at INTEGER NOT NULL
 );
 

@@ -156,13 +156,74 @@ async function handlePresence(request, env) {
   });
 }
 
-async function handleMemories(request, env, url) {
+async function moderateMemory(env, id, text, author) {
+  let decision = "approved";
+  if (env.AI) {
+    try {
+      const prompt = [
+        "Classify a user-submitted city memory pin for a public map of Ahmedabad.",
+        'Reply ONLY with valid JSON: {"approve":true} or {"approve":false}.',
+        "Reject hate speech, slurs, harassment, doxxing, explicit content, violence, or spam.",
+        "Approve normal memories, heritage stories, food tips, or anecdotes in English or Gujarati.",
+        `Author: ${author || "anonymous"}`,
+        `Memory: ${text}`,
+      ].join("\n");
+      const out = await env.AI.run("@cf/meta/llama-3.1-8b-instruct-fast", {
+        messages: [{ role: "user", content: prompt }],
+        max_tokens: 32,
+        temperature: 0,
+      });
+      const raw = String(out?.response || "").toLowerCase();
+      if (
+        raw.includes('"approve":false') ||
+        raw.includes('"approve": false') ||
+        raw.startsWith("no") ||
+        raw.includes("reject")
+      ) {
+        decision = "rejected";
+      }
+    } catch {
+      decision = "approved";
+    }
+  }
+  await env.DB.prepare("UPDATE memories SET status = ?1 WHERE id = ?2").bind(decision, id).run();
+}
+
+async function handleRepairs(url, env) {
+  let cover = null;
+  if (env.ASSETS) {
+    try {
+      const r = await env.ASSETS.fetch(new Request(new URL("/ai_cover.json", url.origin)));
+      if (r.ok) cover = await r.json();
+    } catch {}
+  }
+  return jsonRes({
+    ok: true,
+    model: cover?.model || "flux2-klein-4b-mflux-q4",
+    runtime: "apple-silicon-mlx",
+    costUsd: 0,
+    aiCover: "/ai_cover.json",
+    zones: cover?.zones || [
+      { id: "pilot", label: "Central Walled City & Sabarmati Riverfront Showcase", cols: [73, 78], rows: [35, 39] },
+    ],
+    tileCounts: cover?.tiles
+      ? Object.fromEntries(Object.entries(cover.tiles).map(([k, v]) => [k, v.length]))
+      : {},
+  });
+}
+
+async function handleMemories(request, env, url, ctx) {
   if (request.method === "GET") {
+    const mineRaw = (url.searchParams.get("mine") || "").slice(0, 1200);
+    const mineSet = new Set(mineRaw.split(",").map((s) => s.trim()).filter(Boolean));
     const rows = await env.DB.prepare(
-      "SELECT id, x, y, lat, lng, text, author, year, flags, created_at " +
-      "FROM memories WHERE hidden = 0 ORDER BY created_at DESC LIMIT 300"
+      "SELECT id, x, y, lat, lng, text, author, year, flags, status, created_at " +
+      "FROM memories WHERE hidden = 0 AND status != 'rejected' ORDER BY created_at DESC LIMIT 300"
     ).all();
-    return jsonRes({ memories: rows.results || [] });
+    const memories = (rows.results || []).filter(
+      (r) => !r.status || r.status === "approved" || mineSet.has(r.id)
+    );
+    return jsonRes({ memories });
   }
 
   if (request.method === "POST") {
@@ -194,13 +255,14 @@ async function handleMemories(request, env, url) {
     const now = Math.floor(Date.now() / 1000);
 
     await env.DB.prepare(
-      "INSERT INTO memories (id, x, y, lat, lng, text, author, year, token, flags, hidden, created_at) " +
-      "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, 0, ?10)"
+      "INSERT INTO memories (id, x, y, lat, lng, text, author, year, token, flags, hidden, status, created_at) " +
+      "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 0, 0, 'pending', ?10)"
     ).bind(id, x, y, lat, lng, text, author, year, token, now).run();
 
+    ctx?.waitUntil?.(moderateMemory(env, id, text, author));
     logEvent("memory_created", { id });
     return jsonRes({
-      memory: { id, x, y, lat, lng, text, author, year, flags: 0, created_at: now },
+      memory: { id, x, y, lat, lng, text, author, year, flags: 0, status: "pending", created_at: now },
       token,
     }, 201);
   }
@@ -574,10 +636,12 @@ export default {
       return handlePresence(request, env);
     }
 
+    if (path === "/api/repairs") return handleRepairs(url, env);
+
     if (path === "/api/memories" || path.startsWith("/api/memories/")) {
       const flagMatch = path.match(/^\/api\/memories\/([^/]+)\/flag$/);
       if (flagMatch) return handleMemoryFlag(request, env, flagMatch[1]);
-      return handleMemories(request, env, url);
+      return handleMemories(request, env, url, ctx);
     }
 
     if (path === "/api/reports" || path.startsWith("/api/reports/")) {

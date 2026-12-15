@@ -29,7 +29,10 @@
       sound: "Sound",
       memories: "Memories",
       labels: "Labels",
-      layer: "Blueprint",
+      layer: "AI Art",
+      layerAi: "AI Art",
+      layerPlain: "Illustrated",
+      layerPlan: "Blueprint",
       share: "Share",
       report: "Report",
       about: "About",
@@ -66,7 +69,10 @@
       sound: "અવાજ",
       memories: "યાદો",
       labels: "નામો",
-      layer: "બ્લુપ્રિન્ટ",
+      layer: "AI કલા",
+      layerAi: "AI કલા",
+      layerPlain: "ચિત્ર નકશો",
+      layerPlan: "બ્લુપ્રિન્ટ",
       share: "શેર",
       report: "સૂચન",
       about: "માહિતી",
@@ -203,7 +209,10 @@
   let D = null;
   let S = null;
   let opened = false;
-  let aiOn = true; // true = painted art, false = blueprint
+  let layerMode = "ai"; // "ai" | "plain" | "plan"
+  let aiHasTiles = false;
+  let aiLayerItem = null;
+  let aiOn = true;
   let labelsOn = store.get("pa-labels") !== "off";
   let current = null;
   let activeCat = "all";
@@ -211,7 +220,44 @@
   let spotPin = null;
 
   const baseItem = () => v.world.getItemAt(0);
-  const planItem = () => v.world.getItemAt(1);
+  const planItem = () => v.world.getItemAt(aiHasTiles ? 2 : 1);
+
+  fetch("/ai_cover.json")
+    .then((r) => (r.ok ? r.json() : null))
+    .then((cover) => {
+      if (!cover?.tiles?.["16"]?.length) return;
+      const aiTileSets = {};
+      for (const [lvl, keys] of Object.entries(cover.tiles)) {
+        aiTileSets[Number(lvl)] = new Set(keys);
+      }
+      v.addTiledImage({
+        tileSource: {
+          width: cover.width || 65536,
+          height: cover.height || 32768,
+          tileSize: cover.tileSize || 512,
+          tileOverlap: 0,
+          minLevel: cover.minLevel || 12,
+          maxLevel: cover.maxLevel || 16,
+          getTileUrl(level, x, y) {
+            const keys = aiTileSets[level];
+            const k = `${x}_${y}`;
+            if (!keys || !keys.has(k)) return null;
+            return `/tiles/amdavad_ai_files/${level}/${k}.webp?v=${cover.version || 1}`;
+          },
+        },
+        width: 1,
+        x: 0,
+        y: 0,
+        index: 1,
+        opacity: layerMode === "ai" ? 1 : 0,
+        success(ev) {
+          aiLayerItem = ev.item;
+          aiHasTiles = true;
+          syncLayerState();
+        },
+      });
+    })
+    .catch(() => {});
 
   function ll2px(lon, lat) {
     if (!D || !D.geo) return [16384, 8192];
@@ -738,7 +784,7 @@
           <kbd>S</kbd><span>Toggle Ambient Amdavad Soundscape</span>
           <kbd>G</kbd><span>Cycle Moods: Daylight / Night / Uttarayan</span>
           <kbd>E</kbd><span>1411–2026 Era Timeline</span>
-          <kbd>L</kbd><span>Switch between the illustrated map and blueprint</span>
+          <kbd>L</kbd><span>Cycle AI Art, Illustrated Vector, and Blueprint layers</span>
           <kbd>N</kbd><span>Toggle Place &amp; Road Labels</span>
           <kbd>F</kbd><span>Fullscreen</span>
         </div>
@@ -941,16 +987,53 @@
   function transitView(active){
     document.body.classList.toggle('transit-view',active);
   }
-  function setLayer(painted) {
-    aiOn = painted;
-    document.body.classList.toggle("blueprint",!painted);
-    const p = planItem();
+  function layerBtnLabel() {
+    if (layerMode === "plan") return t("layerPlan");
+    if (layerMode === "plain" || !aiHasTiles) return t("layerPlain");
+    return t("layerAi");
+  }
+
+  function syncLayerState() {
+    const mode = !aiHasTiles && layerMode === "ai" ? "plain" : layerMode;
+    aiOn = mode !== "plan";
+    document.body.classList.toggle("blueprint", mode === "plan");
     const b = baseItem();
-    if (p && b) {
-      p.setOpacity(painted ? 0 : 1);
-      b.setOpacity(painted?1:0);
+    const p = planItem();
+    if (b) b.setOpacity(mode === "plan" ? 0 : 1);
+    if (aiLayerItem) aiLayerItem.setOpacity(mode === "ai" ? 1 : 0);
+    if (p && p !== aiLayerItem) p.setOpacity(mode === "plan" ? 1 : 0);
+    toolEls.layer.setAttribute("aria-pressed", String(mode === "plan" || (aiHasTiles && mode === "plain")));
+    const sp = $("span", toolEls.layer);
+    if (sp) sp.textContent = layerBtnLabel();
+    toolEls.layer.title = `${layerBtnLabel()} (L)`;
+  }
+
+  function setLayer(next, announce = false) {
+    if (typeof next === "boolean") {
+      layerMode = next ? (aiHasTiles ? "ai" : "plain") : "plan";
+    } else {
+      layerMode = next;
     }
-    toolEls.layer.setAttribute("aria-pressed", String(!painted));
+    syncLayerState();
+    if (announce) {
+      const gu = lang === "gu";
+      const msg = layerMode === "ai"
+        ? (gu ? "લેયર: AI કલા (મધ્ય અમદાવાદ)" : "Layer: AI Art (Central Showcase)")
+        : layerMode === "plain"
+        ? (gu ? "લેયર: ચિત્ર નકશો" : "Layer: Illustrated Vector")
+        : (gu ? "લેયર: બ્લુપ્રિન્ટ" : "Layer: Blueprint");
+      toast(msg, 2200);
+    }
+  }
+
+  function cycleLayer() {
+    if (aiHasTiles) {
+      const order = ["ai", "plain", "plan"];
+      const idx = order.indexOf(layerMode);
+      setLayer(order[(idx + 1) % order.length], true);
+    } else {
+      setLayer(layerMode === "plan" ? "plain" : "plan", true);
+    }
   }
 
   function setLabels(on) {
@@ -968,9 +1051,10 @@
     input.placeholder = t("searchPh");
     for (const [id, key] of TOOLS) {
       const b = toolEls[id];
-      b.title = key ? `${t(id)} (${key})` : t(id);
+      const lbl = id === "layer" ? layerBtnLabel() : t(id);
+      b.title = key ? `${lbl} (${key})` : lbl;
       const sp = $("span", b);
-      if (sp) sp.textContent = t(id);
+      if (sp) sp.textContent = lbl;
     }
     if (D) {
       D.places.forEach((p) => {
@@ -998,7 +1082,7 @@
   toolEls.bus.addEventListener("click", () => window.icBus?.toggle?.());
   toolEls.flights.addEventListener("click", () => window.icFlights?.toggle?.());
   toolEls.labels.addEventListener("click", () => setLabels(!labelsOn));
-  toolEls.layer.addEventListener("click", () => setLayer(!aiOn));
+  toolEls.layer.addEventListener("click", () => cycleLayer());
   toolEls.lang.addEventListener("click", () => setLang(lang === "en" ? "gu" : "en"));
   toolEls.share.addEventListener("click", shareCurrent);
   toolEls.about.addEventListener("click", () => (dock.hidden ? showAbout() : closeDock()));

@@ -17,6 +17,7 @@
   let memories = [];
   const pins = [];
   let clusterTimer = 0;
+  let pendingTimer = 0;
 
   function clearPins() {
     while (pins.length) {
@@ -48,6 +49,7 @@
         <button class="icon-btn" type="button" data-act="close" aria-label="Close">${app.ICONS.x}</button>
       </div>
       <div class="dock-body">
+        ${m.status === "pending" ? `<div class="badge" style="margin-bottom:10px;display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:999px;background:rgba(217,119,6,.18);border:1px solid rgba(251,191,36,.45);color:#fde68a;font-size:11px;font-weight:600">${gu ? "AI ચકાસણી બાકી છે" : "Pending AI check"}</div>` : ""}
         <p style="font-size:15px;line-height:1.6;color:#fff7eb">"${app.esc(m.text)}"</p>
         <div class="dock-actions">
           <button type="button" class="pillbtn primary" id="mem-center">${gu ? "અહીં કેન્દ્રિત કરો" : "Center"}</button>
@@ -168,8 +170,10 @@
   app.v.addHandler("animation-finish", scheduleCluster);
   app.v.addHandler("resize", scheduleCluster);
 
-  function loadMemories() {
-    return fetch("/api/memories")
+  function loadMemories(retried = false) {
+    const ownedIds = Object.keys(store.get("pa-mem-tokens")).slice(0, 40);
+    const qs = ownedIds.length ? `?mine=${encodeURIComponent(ownedIds.join(","))}` : "";
+    return fetch(`/api/memories${qs}`)
       .then((r) => (r.ok ? r.json() : { memories: [] }))
       .then((d) => {
         memories = (d.memories || []).map(m => {
@@ -178,6 +182,10 @@
           return place ? { ...m, x: place.x, y: place.y } : m;
         });
         renderPins();
+        if (!retried && memories.some((m) => m.status === "pending")) {
+          clearTimeout(pendingTimer);
+          pendingTimer = setTimeout(() => memOn && loadMemories(true), 4000);
+        }
       })
       .catch(() => {});
   }

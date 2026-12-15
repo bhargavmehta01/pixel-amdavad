@@ -1,6 +1,7 @@
 # Python & caches
 .cache/
 .venv/
+.venv-ml/
 __pycache__/
 *.pyc
 out/
