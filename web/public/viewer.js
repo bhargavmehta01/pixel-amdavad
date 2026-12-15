@@ -236,21 +236,21 @@
         if (aiLayerItem) return;
         if (!baseLayerItem && v.world.getItemAt(0)) baseLayerItem = v.world.getItemAt(0);
         if (!planLayerItem && v.world.getItemAt(1)) planLayerItem = v.world.getItemAt(1);
+        const aiSource = new OpenSeadragon.TileSource({
+          width: cover.width || 65536,
+          height: cover.height || 32768,
+          tileSize: cover.tileSize || 512,
+          tileOverlap: 0,
+          minLevel: cover.minLevel || 12,
+          maxLevel: cover.maxLevel || 16,
+        });
+        aiSource.tileExists = (level, x, y) => Boolean(aiTileSets[level]?.has(`${x}_${y}`));
+        aiSource.getTileUrl = (level, x, y) =>
+          aiTileSets[level]?.has(`${x}_${y}`)
+            ? `/tiles/amdavad_ai_files/${level}/${x}_${y}.webp?v=${cover.version || 1}`
+            : "";
         v.addTiledImage({
-          tileSource: {
-            width: cover.width || 65536,
-            height: cover.height || 32768,
-            tileSize: cover.tileSize || 512,
-            tileOverlap: 0,
-            minLevel: cover.minLevel || 12,
-            maxLevel: cover.maxLevel || 16,
-            getTileUrl(level, x, y) {
-              const keys = aiTileSets[level];
-              const k = `${x}_${y}`;
-              if (!keys || !keys.has(k)) return null;
-              return `/tiles/amdavad_ai_files/${level}/${k}.webp?v=${cover.version || 1}`;
-            },
-          },
+          tileSource: aiSource,
           width: 1,
           x: 0,
           y: 0,
