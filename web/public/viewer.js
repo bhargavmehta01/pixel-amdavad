@@ -224,7 +224,7 @@
   const baseItem = () => baseLayerItem || v.world.getItemAt(0);
   const planItem = () => planLayerItem || v.world.getItemAt(v.world.getItemCount() - 1);
 
-  fetch("/ai_cover.json")
+  fetch("/ai_cover.json?v=16", { cache: "no-cache" })
     .then((r) => (r.ok ? r.json() : null))
     .then((cover) => {
       const maxL = String(cover?.maxLevel || 17);
@@ -1007,17 +1007,7 @@
   }
 
   function computeAiOpacity() {
-    if (layerMode !== "ai" || !aiHasTiles) return 0;
-    const z = v.viewport ? v.viewport.getZoom(true) : 1;
-    const cw = v.container ? Math.max(800, v.container.clientWidth) : 1440;
-    // 131K native 1:1 CSS ratio occurs at zoom = 131072 / cw (~91 on 1440px).
-    // Above 1.1x native zoom, blend smoothly with the 32 px/m cel-inked paint.js vector layer underneath so pixels never look soft.
-    const zStart = (131072 / cw) * 1.05;
-    const zEnd = zStart * 2.1;
-    if (z <= zStart) return 1;
-    if (z >= zEnd) return 0.36;
-    const t = (z - zStart) / (zEnd - zStart);
-    return 1 - 0.64 * (t * t * (3 - 2 * t));
+    return layerMode === "ai" && aiHasTiles ? 1 : 0;
   }
 
   function syncLayerState() {
