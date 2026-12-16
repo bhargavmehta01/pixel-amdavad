@@ -1,8 +1,8 @@
 /** Aapdu Amdavad · Worker assets, community features and observed transit feeds. */
 const GH_PAGES_BASE = "https://bhargavmehta01.github.io/pixel-amdavad";
-const GH_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/4f88a87a2b4137c934b11fdbbac32833a776dd5c/site-tiles";
-const GH_WEB_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/4f88a87a2b4137c934b11fdbbac32833a776dd5c/web/public";
-const REV = "v9-ai-paintjs";
+const GH_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/8b60a010f496b823e6b215e192b53c95ca1199a3/site-tiles";
+const GH_WEB_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/8b60a010f496b823e6b215e192b53c95ca1199a3/web/public";
+const REV = "v10-131k-sr";
 
 // Quadratic lon/lat -> 32768x16384 isometric pixel fit (from out/meta.json)
 const GEO_C0 = [72.5775, 23.047];
