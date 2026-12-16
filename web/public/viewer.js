@@ -191,9 +191,9 @@
     tileSources: [false,true].map(plan=>({
       tileSource:atlasSource(plan),width:2,x:-.5,y:-.25,opacity:plan?0:1,
     })),
-    imageLoaderLimit: 8,
-    maxImageCacheCount: 100,
-    minPixelRatio: 0.42,
+    imageLoaderLimit: 10,
+    maxImageCacheCount: 240,
+    minPixelRatio: 0.68,
     imageSmoothingEnabled: true,
   });
   window.viewer = v;
@@ -227,7 +227,7 @@
   fetch("/ai_cover.json")
     .then((r) => (r.ok ? r.json() : null))
     .then((cover) => {
-      const maxL = String(cover?.maxLevel || 15);
+      const maxL = String(cover?.maxLevel || 17);
       if (!cover?.tiles?.[maxL]?.length) return;
       const aiTileSets = {};
       for (const [lvl, keys] of Object.entries(cover.tiles)) {
@@ -238,17 +238,17 @@
         if (!baseLayerItem && v.world.getItemAt(0)) baseLayerItem = v.world.getItemAt(0);
         if (!planLayerItem && v.world.getItemAt(1)) planLayerItem = v.world.getItemAt(1);
         const aiSource = new OpenSeadragon.TileSource({
-          width: cover.width || 65536,
-          height: cover.height || 32768,
+          width: cover.width || 131072,
+          height: cover.height || 65536,
           tileSize: cover.tileSize || 512,
           tileOverlap: 0,
-          minLevel: cover.minLevel || 12,
-          maxLevel: cover.maxLevel || 16,
+          minLevel: cover.minLevel || 11,
+          maxLevel: cover.maxLevel || 17,
         });
         aiSource.tileExists = (level, x, y) => Boolean(aiTileSets[level]?.has(`${x}_${y}`));
         aiSource.getTileUrl = (level, x, y) =>
           aiTileSets[level]?.has(`${x}_${y}`)
-            ? `/tiles/amdavad_ai_files/${level}/${x}_${y}.webp?v=${cover.version || 1}`
+            ? `/tiles/amdavad_ai_files/${level}/${x}_${y}.webp?v=${cover.version || 3}`
             : "";
         v.addTiledImage({
           tileSource: aiSource,
@@ -256,7 +256,7 @@
           x: 0,
           y: 0,
           index: 1,
-          opacity: layerMode === "ai" ? 1 : 0,
+          opacity: layerMode === "ai" ? computeAiOpacity() : 0,
           success(ev) {
             aiLayerItem = ev.item;
             aiHasTiles = true;
@@ -1006,6 +1006,20 @@
     return t("layerAi");
   }
 
+  function computeAiOpacity() {
+    if (layerMode !== "ai" || !aiHasTiles) return 0;
+    const z = v.viewport ? v.viewport.getZoom(true) : 1;
+    const cw = v.container ? Math.max(800, v.container.clientWidth) : 1440;
+    // 131K native 1:1 CSS ratio occurs at zoom = 131072 / cw (~91 on 1440px).
+    // Above 1.1x native zoom, blend smoothly with the 32 px/m cel-inked paint.js vector layer underneath so pixels never look soft.
+    const zStart = (131072 / cw) * 1.05;
+    const zEnd = zStart * 2.1;
+    if (z <= zStart) return 1;
+    if (z >= zEnd) return 0.36;
+    const t = (z - zStart) / (zEnd - zStart);
+    return 1 - 0.64 * (t * t * (3 - 2 * t));
+  }
+
   function syncLayerState() {
     const mode = !aiHasTiles && layerMode === "ai" ? "plain" : layerMode;
     aiOn = mode !== "plan";
@@ -1013,13 +1027,19 @@
     const b = baseItem();
     const p = planItem();
     if (b) b.setOpacity(mode === "plan" ? 0 : 1);
-    if (aiLayerItem) aiLayerItem.setOpacity(mode === "ai" ? 1 : 0);
+    if (aiLayerItem) aiLayerItem.setOpacity(mode === "ai" ? computeAiOpacity() : 0);
     if (p && p !== aiLayerItem) p.setOpacity(mode === "plan" ? 1 : 0);
     toolEls.layer.setAttribute("aria-pressed", String(mode === "plan" || (aiHasTiles && mode === "plain")));
     const sp = $("span", toolEls.layer);
     if (sp) sp.textContent = layerBtnLabel();
     toolEls.layer.title = `${layerBtnLabel()} (L)`;
   }
+
+  v.addHandler("zoom", () => {
+    if (aiLayerItem && layerMode === "ai") {
+      aiLayerItem.setOpacity(computeAiOpacity());
+    }
+  });
 
   function setLayer(next, announce = false) {
     if (typeof next === "boolean") {
