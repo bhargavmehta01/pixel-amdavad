@@ -2,6 +2,9 @@
 const GH_PAGES_BASE = "https://bhargavmehta01.github.io/pixel-amdavad";
 const GH_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/8b60a010f496b823e6b215e192b53c95ca1199a3/site-tiles";
 const GH_WEB_RAW_BASE = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad/8b60a010f496b823e6b215e192b53c95ca1199a3/web/public";
+const GH_REPO_RAW = "https://raw.githubusercontent.com/bhargavmehta01/pixel-amdavad";
+const GH_MANIFEST_URL = `${GH_REPO_RAW}/tiles-manifest/ai_cover.json`;
+const AI_TILE_RE = /^\/tiles\/amdavad_ai_files\/(\d+)\/(\d+)_(\d+)\.webp$/;
 const REV = "v10-131k-sr";
 
 // Quadratic lon/lat -> 32768x16384 isometric pixel fit (from out/meta.json)
@@ -54,16 +57,99 @@ function logEvent(event, extra = {}) {
   console.log(JSON.stringify({ ts: new Date().toISOString(), event, ...extra }));
 }
 
+async function handleAiManifest(request, url, ctx, env) {
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response("Method Not Allowed", { status: 405 });
+  }
+  const cache = caches.default;
+  const cacheKey = new Request(`${url.origin}/ai_cover.json`, { method: "GET" });
+  const cached = await cache.match(cacheKey);
+  if (cached) return cached;
+
+  try {
+    const resp = await fetch(GH_MANIFEST_URL, {
+      headers: { "user-agent": "PixelAmdavad-Worker/3.0" },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (resp.ok) {
+      const body = await resp.text();
+      if (body.trimStart().startsWith("{")) {
+        const headers = new Headers();
+        headers.set("content-type", "application/json; charset=utf-8");
+        headers.set("cache-control", "public, max-age=60");
+        headers.set("access-control-allow-origin", "*");
+        headers.set("x-ai-manifest-source", "tiles-manifest");
+        const out = new Response(body, { status: 200, headers });
+        ctx.waitUntil(cache.put(cacheKey, out.clone()));
+        return out;
+      }
+    }
+  } catch (err) {
+    logEvent("manifest_upstream_error", { error: String(err) });
+  }
+
+  if (env.ASSETS) {
+    const fallback = await env.ASSETS.fetch(new Request(new URL("/ai_cover.json", url.origin)));
+    if (fallback.ok) {
+      const headers = new Headers(fallback.headers);
+      headers.set("content-type", "application/json; charset=utf-8");
+      headers.set("cache-control", "public, max-age=30");
+      headers.set("access-control-allow-origin", "*");
+      headers.set("x-ai-manifest-source", "assets-fallback");
+      return new Response(fallback.body, { status: 200, headers });
+    }
+  }
+  return new Response("Not Found", { status: 404, headers: { "cache-control": "public, max-age=30" } });
+}
+
 async function handleTileProxy(request, url, ctx) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response("Method Not Allowed", { status: 405 });
   }
   const cache = caches.default;
-  const cacheKey = new Request(`${url.origin}${url.pathname}?rev=${REV}`, { method: "GET" });
+  const path = url.pathname;
+  const aiMatch = path.match(AI_TILE_RE);
+
+  if (aiMatch) {
+    const [, lvl, colStr, rowStr] = aiMatch;
+    const col = Number(colStr);
+    const shard = ((col % 8) + 8) % 8;
+    const vParam = url.searchParams.get("v") || REV;
+    const cacheKey = new Request(`${url.origin}${path}?v=${encodeURIComponent(vParam)}`, { method: "GET" });
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+
+    const origins = [
+      { url: `${GH_REPO_RAW}/tiles-${shard}/tiles/${lvl}/${colStr}_${rowStr}.webp`, shard: `tiles-${shard}` },
+      { url: `${GH_RAW_BASE}${path}?rev=${REV}`, shard: "legacy-raw" },
+      { url: `${GH_PAGES_BASE}${path}?rev=${REV}`, shard: "legacy-pages" },
+    ];
+    for (const entry of origins) {
+      try {
+        const resp = await fetch(entry.url, {
+          headers: { "user-agent": "PixelAmdavad-Worker/3.0" },
+        });
+        if (resp.ok) {
+          const headers = new Headers();
+          headers.set("content-type", "image/webp");
+          headers.set("cache-control", "public, max-age=31536000, immutable");
+          headers.set("access-control-allow-origin", "*");
+          headers.set("x-tile-shard", entry.shard);
+          const out = new Response(resp.body, { status: 200, headers });
+          ctx.waitUntil(cache.put(cacheKey, out.clone()));
+          return out;
+        }
+      } catch (err) {
+        logEvent("tile_upstream_error", { upstream: entry.url, error: String(err) });
+      }
+    }
+    return new Response("Not Found", { status: 404, headers: { "cache-control": "public, max-age=30" } });
+  }
+
+  const cacheKey = new Request(`${url.origin}${path}?rev=${REV}`, { method: "GET" });
   const cached = await cache.match(cacheKey);
   if (cached) return cached;
 
-  const path = url.pathname;
   const origins = [
     `${GH_RAW_BASE}${path}?rev=${REV}`,
     `${GH_PAGES_BASE}${path}?rev=${REV}`,
@@ -191,7 +277,14 @@ async function moderateMemory(env, id, text, author) {
 
 async function handleRepairs(url, env) {
   let cover = null;
-  if (env.ASSETS) {
+  try {
+    const r = await fetch(GH_MANIFEST_URL, {
+      headers: { "user-agent": "PixelAmdavad-Worker/3.0" },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (r.ok) cover = await r.json();
+  } catch {}
+  if (!cover && env.ASSETS) {
     try {
       const r = await env.ASSETS.fetch(new Request(new URL("/ai_cover.json", url.origin)));
       if (r.ok) cover = await r.json();
@@ -203,6 +296,8 @@ async function handleRepairs(url, env) {
     runtime: "apple-silicon-mlx",
     costUsd: 0,
     aiCover: "/ai_cover.json",
+    stats: cover?.stats || null,
+    shards: cover?.shards || 0,
     zones: cover?.zones || [
       { id: "pilot", label: "Central Walled City & Sabarmati Riverfront Showcase", cols: [73, 78], rows: [35, 39] },
     ],
@@ -599,6 +694,10 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const path = url.pathname;
+
+    if (path === "/ai_cover.json") {
+      return handleAiManifest(request, url, ctx, env);
+    }
 
     // 1. Static tile/place/minimap/transit/lights edge-cached proxy
     if (

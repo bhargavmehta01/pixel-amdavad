@@ -194,7 +194,7 @@
     imageLoaderLimit: 10,
     maxImageCacheCount: 240,
     minPixelRatio: 0.68,
-    imageSmoothingEnabled: true,
+    imageSmoothingEnabled: false,
   });
   window.viewer = v;
   v.addHandler("resize",()=>{
@@ -224,53 +224,92 @@
   const baseItem = () => baseLayerItem || v.world.getItemAt(0);
   const planItem = () => planLayerItem || v.world.getItemAt(v.world.getItemCount() - 1);
 
-  fetch("/ai_cover.json?v=16", { cache: "no-cache" })
-    .then((r) => (r.ok ? r.json() : null))
-    .then((cover) => {
-      const maxL = String(cover?.maxLevel || 17);
-      if (!cover?.tiles?.[maxL]?.length) return;
-      const aiTileSets = {};
-      for (const [lvl, keys] of Object.entries(cover.tiles)) {
-        aiTileSets[Number(lvl)] = new Set(keys);
+  let aiCoverSig = "";
+  let aiLastPoll = 0;
+
+  function mountOrSwapAiCover(cover, sig) {
+    const tileEntries = Object.entries(cover?.tiles || {});
+    if (!tileEntries.some(([, arr]) => Array.isArray(arr) && arr.length > 0)) return;
+    const aiTileSets = {};
+    for (const [lvl, keys] of tileEntries) {
+      aiTileSets[Number(lvl)] = new Set(keys);
+    }
+    const tileRevs = cover.rv || {};
+    const mountAiLayer = () => {
+      if (!baseLayerItem && v.world.getItemAt(0)) baseLayerItem = v.world.getItemAt(0);
+      if (!planLayerItem) {
+        const last = v.world.getItemAt(v.world.getItemCount() - 1);
+        if (last && last !== aiLayerItem) planLayerItem = last;
       }
-      const mountAiLayer = () => {
-        if (aiLayerItem) return;
-        if (!baseLayerItem && v.world.getItemAt(0)) baseLayerItem = v.world.getItemAt(0);
-        if (!planLayerItem && v.world.getItemAt(1)) planLayerItem = v.world.getItemAt(1);
-        const aiSource = new OpenSeadragon.TileSource({
-          width: cover.width || 131072,
-          height: cover.height || 65536,
-          tileSize: cover.tileSize || 512,
-          tileOverlap: 0,
-          minLevel: cover.minLevel || 11,
-          maxLevel: cover.maxLevel || 17,
-        });
-        aiSource.tileExists = (level, x, y) => Boolean(aiTileSets[level]?.has(`${x}_${y}`));
-        aiSource.getTileUrl = (level, x, y) =>
-          aiTileSets[level]?.has(`${x}_${y}`)
-            ? `/tiles/amdavad_ai_files/${level}/${x}_${y}.webp?v=${cover.version || 3}`
-            : "";
-        v.addTiledImage({
-          tileSource: aiSource,
-          width: 1,
-          x: 0,
-          y: 0,
-          index: 1,
-          opacity: layerMode === "ai" ? computeAiOpacity() : 0,
-          success(ev) {
-            aiLayerItem = ev.item;
-            aiHasTiles = true;
-            syncLayerState();
-          },
-        });
+      const aiSource = new OpenSeadragon.TileSource({
+        width: cover.width || 262144,
+        height: cover.height || 131072,
+        tileSize: cover.tileSize || 512,
+        tileOverlap: 0,
+        minLevel: cover.minLevel || 11,
+        maxLevel: cover.maxLevel || 18,
+      });
+      aiSource.tileExists = (level, x, y) => Boolean(aiTileSets[level]?.has(`${x}_${y}`));
+      aiSource.getTileUrl = (level, x, y) => {
+        const k = `${x}_${y}`;
+        if (!aiTileSets[level]?.has(k)) return "";
+        const ver =
+          level <= 16
+            ? cover.rev || cover.updatedAt || cover.version || 4
+            : tileRevs[`${level}/${k}`] || cover.version || 4;
+        return `/tiles/amdavad_ai_files/${level}/${k}.webp?v=${ver}`;
       };
-      if (v.world.getItemCount() >= 2) {
-        mountAiLayer();
-      } else {
-        v.addOnceHandler("open", mountAiLayer);
-      }
-    })
-    .catch(() => {});
+      v.addTiledImage({
+        tileSource: aiSource,
+        width: 1,
+        x: 0,
+        y: 0,
+        index: aiLayerItem ? 2 : 1,
+        opacity: layerMode === "ai" ? computeAiOpacity() : 0,
+        success(ev) {
+          const prev = aiLayerItem;
+          aiLayerItem = ev.item;
+          aiHasTiles = true;
+          aiCoverSig = sig;
+          if (prev && prev !== aiLayerItem) {
+            v.world.removeItem(prev);
+            v.world.setItemIndex(aiLayerItem, 1);
+          }
+          syncLayerState();
+        },
+      });
+    };
+    if (v.world.getItemCount() >= 2) {
+      mountAiLayer();
+    } else {
+      v.addOnceHandler("open", mountAiLayer);
+    }
+  }
+
+  function pollAiCover() {
+    aiLastPoll = Date.now();
+    fetch("/ai_cover.json", { cache: "no-cache" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((cover) => {
+        if (!cover?.tiles) return;
+        const count = Object.values(cover.tiles).reduce(
+          (a, b) => a + (Array.isArray(b) ? b.length : 0),
+          0
+        );
+        if (!count) return;
+        const sig = `${cover.updatedAt || 0}:${cover.rev || 0}:${cover.maxLevel || 17}:${count}`;
+        if (sig && sig !== aiCoverSig) mountOrSwapAiCover(cover, sig);
+      })
+      .catch(() => {});
+  }
+
+  pollAiCover();
+  setInterval(() => {
+    if (!document.hidden) pollAiCover();
+  }, 90000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - aiLastPoll > 90000) pollAiCover();
+  });
 
   function ll2px(lon, lat) {
     if (!D || !D.geo) return [16384, 8192];
@@ -376,9 +415,9 @@
     v.viewport.panTo(c, true);
   }
 
-  // Keep image smoothing enabled at all zoom levels for crisp architectural edges
+  // Keep image smoothing disabled for crisp nearest-neighbor pixel-art rendering
   function updateSmooth() {
-    if (v.drawer?.setImageSmoothingEnabled) v.drawer.setImageSmoothingEnabled(true);
+    if (v.drawer?.setImageSmoothingEnabled) v.drawer.setImageSmoothingEnabled(false);
   }
   v.addHandler("zoom", updateSmooth);
 
@@ -1041,7 +1080,7 @@
     if (announce) {
       const gu = lang === "gu";
       const msg = layerMode === "ai"
-        ? (gu ? "લેયર: AI કલા (મધ્ય અમદાવાદ)" : "Layer: AI Art (Central Showcase)")
+        ? (gu ? "લેયર: AI કલા" : "Layer: AI Art")
         : layerMode === "plain"
         ? (gu ? "લેયર: ચિત્ર નકશો" : "Layer: Illustrated Vector")
         : (gu ? "લેયર: બ્લુપ્રિન્ટ" : "Layer: Blueprint");
