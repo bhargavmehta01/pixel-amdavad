@@ -107,6 +107,19 @@ PC_PROMPT_V2 = (
     "crisp clean pixels, dark pixel-art outlines, no blur, no text overlays, no border."
 )
 
+PC_PROMPT_WATER = (
+    "You are redrawing one tile of a large isometric pixel-art map of Amdavad (Ahmedabad), India "
+    "featuring open river or lake water and waterfront banks or bridges. The input image is the exact "
+    "layout: keep all turquoise water 100% flat, open and empty — NEVER draw buildings, domes, vehicles, "
+    "shops, awnings or people on water. Keep every bridge strictly as a clean open-span steel, concrete, "
+    "or colourful kite-truss bridge preserving its exact structure and colours — NEVER turn a bridge into "
+    "a building wall or add shops or laundry onto a bridge. Redraw ONLY the land buildings, riverfront "
+    "promenades, parks, trees, and roads in crisp hand-made isometric pixel-art detail (SimCity 2000 and "
+    "RollerCoaster Tycoon style) with warm sandstone and stucco textures, recessed windows, chhajja "
+    "sunshades, and crisp dark pixel-art outlines. Warm afternoon light from the left, crisp clean pixels, "
+    "no blur, no text overlays, no border."
+)
+
 STOP_REQUESTED = False
 
 
@@ -134,8 +147,39 @@ G2_XS = build_grid_positions(SRC2_W, WIN_SRC, STEP_SRC)  # 73 cols
 G2_YS = build_grid_positions(SRC2_H, WIN_SRC, STEP_SRC)  # 37 rows
 
 
-def lock_hue_and_water(src_rgb: np.ndarray, gen_rgb: np.ndarray) -> np.ndarray:
-    """Keep 100% of Flux's crisp pixel-art luminance L, only fixing pure water & severely desaturated/green stone."""
+def _compute_water_mask(src_rgb: np.ndarray) -> np.ndarray:
+    """Return a uint8 (0/255) mask of contiguous open river/lake water with small ripple dashes filled."""
+    sr = src_rgb[:, :, 0].astype(np.int16)
+    sg = src_rgb[:, :, 1].astype(np.int16)
+    sb = src_rgb[:, :, 2].astype(np.int16)
+    src_water_raw = ((sb - sr > 26) & (sg - sr > 32) & (sg > 150) & (sb > 150) & (sr < 175)).astype(np.uint8)
+    nl, labels, stats, _ = cv2.connectedComponentsWithStats(src_water_raw, connectivity=8)
+    clean_w = np.zeros_like(src_water_raw)
+    for idx in range(1, nl):
+        if stats[idx, cv2.CC_STAT_AREA] >= 1800:
+            clean_w[labels == idx] = 255
+    if clean_w.max() == 0:
+        return clean_w
+    # Fill tiny 1-3px ripple dashes inside open water without bridging across 80-200px bridges
+    return cv2.morphologyEx(clean_w, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (17, 17)))
+
+
+def _ink_enhance(src_rgb: np.ndarray) -> np.ndarray:
+    """Apply subtle unsharp mask + Sobel dark ink outlines matching pixel-art style."""
+    f = src_rgb.astype(np.float32)
+    blur = cv2.GaussianBlur(f, (3, 3), 0.8)
+    sharp = np.clip(f + 0.45 * (f - blur), 0.0, 255.0)
+    gray = cv2.cvtColor(src_rgb, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    gx = cv2.Sobel(gray, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(gray, cv2.CV_32F, 0, 1, ksize=3)
+    grad = np.sqrt(gx * gx + gy * gy)
+    edge = np.clip((grad - 46.0) / 150.0, 0.0, 0.36)[:, :, None]
+    ink_col = np.array([52.0, 38.0, 32.0], dtype=np.float32)[None, None, :]
+    return np.clip(sharp * (1.0 - edge) + ink_col * edge, 0, 255).astype(np.uint8)
+
+
+def lock_hue_and_water(src_rgb: np.ndarray, gen_rgb: np.ndarray, is_atal_bridge: bool = False) -> np.ndarray:
+    """Keep 100% of Flux's crisp pixel-art luminance L, fix stone/fake-blue chroma, replace water 100% opaquely, and preserve Atal Bridge truss."""
     sr, sg, sb = src_rgb[:, :, 0].astype(np.int16), src_rgb[:, :, 1].astype(np.int16), src_rgb[:, :, 2].astype(np.int16)
     gr, gg, gb = gen_rgb[:, :, 0].astype(np.int16), gen_rgb[:, :, 1].astype(np.int16), gen_rgb[:, :, 2].astype(np.int16)
 
@@ -160,16 +204,27 @@ def lock_hue_and_water(src_rgb: np.ndarray, gen_rgb: np.ndarray) -> np.ndarray:
         merged = np.concatenate([l_lift, ab_fix], axis=2)
         out = cv2.cvtColor(np.clip(merged, 0, 255).astype(np.uint8), cv2.COLOR_LAB2RGB)
 
-    # 3) Contiguous river/lake water (do NOT overwrite buildings or domes!)
-    nl, labels, stats, _ = cv2.connectedComponentsWithStats(src_water_raw, connectivity=8)
-    clean_w = np.zeros_like(src_water_raw)
-    for idx in range(1, nl):
-        if stats[idx, cv2.CC_STAT_AREA] >= 1800:
-            clean_w[labels == idx] = 255
-    if clean_w.max() > 0:
-        clean_w = cv2.erode(clean_w, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)), iterations=1)
-        wa = np.clip(cv2.GaussianBlur(clean_w.astype(np.float32) / 255.0, (7, 7), 1.6) * 0.92, 0.0, 0.92)[:, :, None]
+    # 3) 100% opaque contiguous river/lake water replacement (zero ghosted underwater buildings/vehicles)
+    water_filled = _compute_water_mask(src_rgb)
+    if water_filled.max() > 0:
+        clean_e = cv2.erode(water_filled, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3)), iterations=1)
+        wa = np.clip(cv2.GaussianBlur(clean_e.astype(np.float32) / 255.0, (5, 5), 1.1), 0.0, 1.0)[:, :, None]
         out = np.clip(out.astype(np.float32) * (1.0 - wa) + src_rgb.astype(np.float32) * wa, 0, 255).astype(np.uint8)
+
+        # 4) Preserve Atal Bridge's colourful kite-truss geometry cleanly across open water
+        if is_atal_bridge:
+            closed_bridge = cv2.morphologyEx(
+                water_filled,
+                cv2.MORPH_CLOSE,
+                cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (225, 225)),
+            )
+            bridge_raw = ((closed_bridge > 0) & (water_filled == 0)).astype(np.uint8) * 255
+            if bridge_raw.max() > 0:
+                bridge_raw = cv2.dilate(bridge_raw, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5)), iterations=1)
+                bridge_mask = np.clip(cv2.GaussianBlur(bridge_raw.astype(np.float32) / 255.0, (7, 7), 1.5), 0.0, 1.0)
+                ba = (bridge_mask * 0.92)[:, :, None]
+                inked = _ink_enhance(src_rgb).astype(np.float32)
+                out = np.clip(out.astype(np.float32) * (1.0 - ba) + inked * ba, 0, 255).astype(np.uint8)
     return out
 
 
@@ -349,7 +404,7 @@ def load_mlx_model():
     return m
 
 
-def generate_1536_v2(model, inp_1536: np.ndarray, seed: int) -> np.ndarray:
+def generate_1536_v2(model, inp_1536: np.ndarray, seed: int, prompt: str = PC_PROMPT_V2) -> np.ndarray:
     import mlx.core as mx
 
     with tempfile.NamedTemporaryFile(suffix=".png", delete=False) as tf:
@@ -358,7 +413,7 @@ def generate_1536_v2(model, inp_1536: np.ndarray, seed: int) -> np.ndarray:
         Image.fromarray(inp_1536).save(in_path)
         out = model.generate_image(
             seed=seed,
-            prompt=PC_PROMPT_V2,
+            prompt=prompt,
             num_inference_steps=STEPS,
             height=GEN_SIZE,
             width=GEN_SIZE,
@@ -844,15 +899,30 @@ def _render_phase(
                 continue
 
             src_1536 = np.asarray(Image.fromarray(src_1024).resize((GEN_SIZE, GEN_SIZE), Image.Resampling.LANCZOS))
-            inp_1536 = inject_neighbors_1536(src_1536, gx, gy, gxs, gys, win_dir, prefix)
-
-            if model_box[0] is None:
-                model_box[0] = load_mlx_model()
+            water_filled = _compute_water_mask(src_1536)
+            water_frac = float(water_filled.mean()) / 255.0
+            is_atal_bridge = (
+                name == "P1"
+                and wx0 + WIN_SRC > 76500
+                and wx0 < 79100
+                and wy0 + WIN_SRC > 39300
+                and wy0 < 40800
+            )
 
             t0 = time.time()
-            seed = seed_base + gy * 97 + gx * 31
-            raw_1536 = generate_1536_v2(model_box[0], inp_1536, seed)
-            fixed_1536 = lock_hue_and_water(src_1536, raw_1536)
+            if water_frac >= 0.96:
+                fixed_1536 = src_1536
+                mode_tag = f"pure-water({water_frac:.0%})"
+            else:
+                inp_1536 = inject_neighbors_1536(src_1536, gx, gy, gxs, gys, win_dir, prefix)
+                if model_box[0] is None:
+                    model_box[0] = load_mlx_model()
+                prompt = PC_PROMPT_WATER if water_frac >= 0.25 else PC_PROMPT_V2
+                seed = seed_base + gy * 97 + gx * 31
+                raw_1536 = generate_1536_v2(model_box[0], inp_1536, seed, prompt=prompt)
+                fixed_1536 = lock_hue_and_water(src_1536, raw_1536, is_atal_bridge=is_atal_bridge)
+                mode_tag = f"water={water_frac:.0%}" + ("+atal" if is_atal_bridge else "")
+
             out_2048 = Image.fromarray(fixed_1536).resize((WIN_OUT, WIN_OUT), Image.Resampling.LANCZOS)
             tmp = dst.with_suffix(".webp.tmp")
             out_2048.save(tmp, format="WEBP", quality=quality, method=4)
@@ -861,7 +931,7 @@ def _render_phase(
             rendered_total += 1
             dirty_batch.add((gx, gy))
             log(
-                f"  [{name}] #{rendered_total} g=({gx},{gy}) src=({wx0},{wy0}) "
+                f"  [{name}] #{rendered_total} g=({gx},{gy}) src=({wx0},{wy0}) [{mode_tag}] "
                 f"dt={time.time() - t0:.1f}s ({len(todo) - start} left in queue)"
             )
 
