@@ -97,7 +97,7 @@ def main():
         sub_id = _find_child_folder(out_id, f"{phase}_win")
         if not sub_id:
             continue
-        files = _gdrive_json("readonly", "ls", sub_id)
+        files = _gdrive_json("readonly", "ls", sub_id, "--max", "0")
         for f in files:
             name = f.get("name", "")
             if not (name.startswith(f"{prefix}_") and name.endswith(".webp")):
@@ -113,11 +113,13 @@ def main():
             meta = {"size": str(f.get("size", "")), "modifiedTime": str(f.get("modifiedTime", ""))}
             prev = synced.get(name)
             exists_ok = dst.exists() and dst.stat().st_size > 1000
+            local_size = str(dst.stat().st_size) if exists_ok else ""
+            size_mismatch = bool(exists_ok and meta["size"] and local_size != meta["size"])
             # Re-download if Drive file was overwritten/upgraded (e.g. V3 hero re-render)
-            changed = prev is not None and (
+            changed = (prev is not None and (
                 (meta["modifiedTime"] and prev.get("modifiedTime") != meta["modifiedTime"])
                 or (meta["size"] and prev.get("size") != meta["size"])
-            )
+            )) or size_mismatch
             if exists_ok and not changed:
                 if prev is None:
                     synced[name] = meta
