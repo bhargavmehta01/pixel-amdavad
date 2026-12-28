@@ -74,6 +74,9 @@ OVERLAP_OUT = 256
 # Core Walled City & Riverfront (65K cols 72..80, rows 34..40 -> 131K bounds)
 CORE_131K_X0, CORE_131K_X1 = 72 * 1024, 81 * 1024  # 73728..82944
 CORE_131K_Y0, CORE_131K_Y1 = 34 * 1024, 41 * 1024  # 34816..41984
+# Expanded Dense Urban Core (IIMA/Vastrapur/Navrangpura/CG Rd/Paldi/Walled City/Kalupur/Kankaria/Maninagar/Shahibaug)
+URBAN_131K_X0, URBAN_131K_X1 = 58000, 88000
+URBAN_131K_Y0, URBAN_131K_Y1 = 27000, 46000
 BHADRA_65K = (38555.8, 18594.8)
 BHADRA_131K = (77111.6, 37189.6)
 ATAL_131K = (78054.8, 40046.0)
@@ -360,6 +363,16 @@ def build_p1_priority_windows() -> list[tuple[int, int]]:
                     if wx0 - 384 <= px <= wx0 + WIN_SRC + 384:
                         lm_wins.add((gx, gy))
     for w in sorted(lm_wins, key=lambda g: math.hypot(G1_XS[g[0]] + 512 - BHADRA_131K[0], G1_YS[g[1]] + 512 - BHADRA_131K[1])):
+        push(w)
+
+    # 4. Expanded Dense Urban Core (keeps first 291 windows in identical order, fills 880 contiguous 8 px/m windows)
+    urban = [
+        (gx, gy)
+        for gy, wy0 in enumerate(G1_YS) if wy0 + WIN_SRC > URBAN_131K_Y0 and wy0 < URBAN_131K_Y1
+        for gx, wx0 in enumerate(G1_XS) if wx0 + WIN_SRC > URBAN_131K_X0 and wx0 < URBAN_131K_X1
+    ]
+    urban.sort(key=lambda g: math.hypot(G1_XS[g[0]] + 512 - BHADRA_131K[0], G1_YS[g[1]] + 512 - BHADRA_131K[1]))
+    for w in urban:
         push(w)
 
     return ordered

@@ -81,7 +81,14 @@ def main():
                     tmp_path.unlink(missing_ok=True)
 
     new_windows: dict[str, set[tuple[int, int]]] = {"p1": set(), "p2": set()}
-    tasks: list[tuple[str, str, int, int, Path]] = []
+    tasks: list[tuple[str, str, int, int, Path, str, dict]] = []
+    synced_path = daemon.WORK_DIR / "drive_synced.json"
+    synced: dict[str, dict] = {}
+    if synced_path.exists():
+        try:
+            synced = json.loads(synced_path.read_text())
+        except Exception:
+            synced = {}
 
     for phase, win_dir, prefix in (
         ("p1", daemon.P1_WIN_DIR, "p1"),
@@ -103,17 +110,30 @@ def main():
             except ValueError:
                 continue
             dst = win_dir / name
-            if dst.exists() and dst.stat().st_size > 1000:
+            meta = {"size": str(f.get("size", "")), "modifiedTime": str(f.get("modifiedTime", ""))}
+            prev = synced.get(name)
+            exists_ok = dst.exists() and dst.stat().st_size > 1000
+            # Re-download if Drive file was overwritten/upgraded (e.g. V3 hero re-render)
+            changed = prev is not None and (
+                (meta["modifiedTime"] and prev.get("modifiedTime") != meta["modifiedTime"])
+                or (meta["size"] and prev.get("size") != meta["size"])
+            )
+            if exists_ok and not changed:
+                if prev is None:
+                    synced[name] = meta
                 continue
-            tasks.append((phase, f["id"], gx, gy, dst))
+            tasks.append((phase, f["id"], gx, gy, dst, name, meta))
 
-    print(f"Found {len(tasks)} new Colab window(s) to download.")
+    print(f"Found {len(tasks)} new/updated Colab window(s) to download.")
     if not tasks and not args.rebuild_all:
+        if not args.dry_run and synced:
+            synced_path.parent.mkdir(parents=True, exist_ok=True)
+            synced_path.write_text(json.dumps(synced, separators=(",", ":")))
         print("Already up to date.")
         return
 
     if args.dry_run:
-        for phase, _fid, gx, gy, dst in tasks[:20]:
+        for phase, _fid, gx, gy, dst, _name, _meta in tasks[:20]:
             print(f"  [dry-run] {phase} ({gx},{gy}) -> {dst}")
         if len(tasks) > 20:
             print(f"  ... and {len(tasks) - 20} more")
@@ -121,14 +141,18 @@ def main():
 
     done = 0
     with ThreadPoolExecutor(max_workers=max(1, args.workers)) as pool:
-        futs = {pool.submit(_download_file, fid, dst): (phase, gx, gy, dst) for phase, fid, gx, gy, dst in tasks}
+        futs = {pool.submit(_download_file, fid, dst): (phase, gx, gy, dst, name, meta) for phase, fid, gx, gy, dst, name, meta in tasks}
         for fut in as_completed(futs):
-            phase, gx, gy, dst = futs[fut]
+            phase, gx, gy, dst, name, meta = futs[fut]
             fut.result()
             new_windows[phase].add((gx, gy))
+            synced[name] = meta
             done += 1
             if done % 25 == 0 or done == len(tasks):
                 print(f"  Downloaded {done}/{len(tasks)} windows")
+
+    synced_path.parent.mkdir(parents=True, exist_ok=True)
+    synced_path.write_text(json.dumps(synced, separators=(",", ":")))
 
     p1_all = daemon.build_p1_priority_windows()
     p2_all = daemon.build_p2_priority_windows()
