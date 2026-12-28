@@ -194,7 +194,7 @@
     imageLoaderLimit: 10,
     maxImageCacheCount: 240,
     minPixelRatio: 0.68,
-    imageSmoothingEnabled: false,
+    imageSmoothingEnabled: true,
   });
   window.viewer = v;
   v.addHandler("resize",()=>{
@@ -209,7 +209,8 @@
   let D = null;
   let S = null;
   let opened = false;
-  let layerMode = "ai"; // "ai" | "plain" | "plan"
+  const aiPreview = urlQ.get("ai") === "1";
+  let layerMode = aiPreview ? "ai" : "plain"; // "ai" | "plain" | "plan"
   let aiHasTiles = false;
   let aiLayerItem = null;
   let aiOn = true;
@@ -303,13 +304,15 @@
       .catch(() => {});
   }
 
-  pollAiCover();
-  setInterval(() => {
-    if (!document.hidden) pollAiCover();
-  }, 90000);
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && Date.now() - aiLastPoll > 90000) pollAiCover();
-  });
+  if (aiPreview) {
+    pollAiCover();
+    setInterval(() => {
+      if (!document.hidden) pollAiCover();
+    }, 90000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && Date.now() - aiLastPoll > 90000) pollAiCover();
+    });
+  }
 
   function ll2px(lon, lat) {
     if (!D || !D.geo) return [16384, 8192];
@@ -415,9 +418,9 @@
     v.viewport.panTo(c, true);
   }
 
-  // Keep image smoothing disabled for crisp nearest-neighbor pixel-art rendering
+  // Keep image smoothing enabled for clean, non-pixelated rendering
   function updateSmooth() {
-    if (v.drawer?.setImageSmoothingEnabled) v.drawer.setImageSmoothingEnabled(false);
+    if (v.drawer?.setImageSmoothingEnabled) v.drawer.setImageSmoothingEnabled(true);
   }
   v.addHandler("zoom", updateSmooth);
 
