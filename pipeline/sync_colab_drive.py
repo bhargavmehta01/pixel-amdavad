@@ -14,6 +14,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -33,11 +34,19 @@ def _find_child_folder(parent_id: str, name: str) -> str | None:
     return None
 
 
-def _download_file(file_id: str, dst: Path):
+def _download_file(file_id: str, dst: Path, retries: int = 3):
     dst.parent.mkdir(parents=True, exist_ok=True)
     tmp = dst.with_suffix(dst.suffix + ".tmp")
-    subprocess.run(["gdrive", "readonly", "download", file_id, "--out", str(tmp)], check=True, capture_output=True)
-    tmp.replace(dst)
+    for attempt in range(1, retries + 1):
+        try:
+            subprocess.run(["gdrive", "readonly", "download", file_id, "--out", str(tmp)], check=True, capture_output=True)
+            tmp.replace(dst)
+            return
+        except subprocess.CalledProcessError:
+            tmp.unlink(missing_ok=True)
+            if attempt >= retries:
+                raise
+            time.sleep(3)
 
 
 def main():
@@ -153,9 +162,6 @@ def main():
             if done % 25 == 0 or done == len(tasks):
                 print(f"  Downloaded {done}/{len(tasks)} windows")
 
-    synced_path.parent.mkdir(parents=True, exist_ok=True)
-    synced_path.write_text(json.dumps(synced, separators=(",", ":")))
-
     p1_all = daemon.build_p1_priority_windows()
     p2_all = daemon.build_p2_priority_windows()
     daemon.publish_batch(
@@ -166,6 +172,9 @@ def main():
         p1_target_count=len(p1_all),
         p2_target_count=len(p2_all),
     )
+
+    synced_path.parent.mkdir(parents=True, exist_ok=True)
+    synced_path.write_text(json.dumps(synced, separators=(",", ":")))
 
 
 if __name__ == "__main__":
