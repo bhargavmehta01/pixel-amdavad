@@ -209,8 +209,7 @@
   let D = null;
   let S = null;
   let opened = false;
-  const aiPreview = urlQ.get("ai") === "1";
-  let layerMode = aiPreview ? "ai" : "plain"; // "ai" | "plain" | "plan"
+  let layerMode = "ai"; // "ai" | "plain" | "plan"
   let aiHasTiles = false;
   let aiLayerItem = null;
   let aiOn = true;
@@ -304,15 +303,13 @@
       .catch(() => {});
   }
 
-  if (aiPreview) {
-    pollAiCover();
-    setInterval(() => {
-      if (!document.hidden) pollAiCover();
-    }, 90000);
-    document.addEventListener("visibilitychange", () => {
-      if (!document.hidden && Date.now() - aiLastPoll > 90000) pollAiCover();
-    });
-  }
+  pollAiCover();
+  setInterval(() => {
+    if (!document.hidden) pollAiCover();
+  }, 90000);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && Date.now() - aiLastPoll > 90000) pollAiCover();
+  });
 
   function ll2px(lon, lat) {
     if (!D || !D.geo) return [16384, 8192];
