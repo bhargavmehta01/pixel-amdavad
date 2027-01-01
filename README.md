@@ -1,1 +1,1 @@
-Pixel Amdavad 262K AI tile shard (tiles-manifest)
+# Pixel Amdavad V4 Manifest (clean slate, rev 33)
