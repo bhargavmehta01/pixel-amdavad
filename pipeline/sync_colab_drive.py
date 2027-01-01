@@ -56,6 +56,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-push", action="store_true")
     ap.add_argument("--rebuild-all", action="store_true")
+    ap.add_argument("--out-folder", type=str, default="v4_out", help="Drive subfolder inside PixelAmdavad-Colab")
     args = ap.parse_args()
 
     root_id = args.folder_id
@@ -67,9 +68,9 @@ def main():
         root_id = folders[0]["id"]
     print(f"Syncing from PixelAmdavad-Colab ({root_id})...")
 
-    out_id = _find_child_folder(root_id, "out")
+    out_id = _find_child_folder(root_id, args.out_folder)
     if not out_id:
-        raise SystemExit("Subfolder 'out' not found inside PixelAmdavad-Colab.")
+        raise SystemExit(f"Subfolder '{args.out_folder}' not found inside PixelAmdavad-Colab.")
 
     # Merge empty_p2.json if present on Drive
     out_items = _gdrive_json("readonly", "ls", out_id, "--max", "200")
