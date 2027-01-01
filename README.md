@@ -1,1 +1,1 @@
-Pixel Amdavad 262K AI tile shard (tiles-2)
+# Pixel Amdavad V4 Tile Shard 2 (clean slate)
