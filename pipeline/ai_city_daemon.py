@@ -612,6 +612,105 @@ def _git_push_shard(wt: Path, branch: str, msg: str, retries: int = 3):
     raise RuntimeError(f"Failed to push {branch} after {retries} attempts: {last_err}")
 
 
+# Bespoke paint.js?v=17 cricket stadiums locked cleanly into stitched L18/L17 tiles (65K world coords)
+# Each entry: (name, cx65, cy65, rx65, ry65, pylons_65k_abs)
+_BESPOKE_STADIUMS = [
+    (
+        "sardar-patel-stadium",
+        31086.0,
+        18235.0,
+        330.0,
+        175.0,
+        [
+            (31086.0 - 255.0 - 14.0, 18247.0 - 118.0 - 82.0, 31086.0 - 255.0 + 14.0, 18247.0 - 118.0 + 6.0),
+            (31086.0 + 255.0 - 14.0, 18247.0 - 118.0 - 82.0, 31086.0 + 255.0 + 14.0, 18247.0 - 118.0 + 6.0),
+            (31086.0 - 255.0 - 14.0, 18247.0 + 112.0 - 82.0, 31086.0 - 255.0 + 14.0, 18247.0 + 112.0 + 6.0),
+            (31086.0 + 255.0 - 14.0, 18247.0 + 112.0 - 82.0, 31086.0 + 255.0 + 14.0, 18247.0 + 112.0 + 6.0),
+        ],
+    ),
+    (
+        "narendra-modi-stadium",
+        27138.0,
+        9338.0,
+        422.0,
+        216.0,
+        [],
+    ),
+]
+
+
+def _apply_bespoke_stadium_lock(level: int, tc: int, tr: int, rgb: np.ndarray) -> np.ndarray:
+    """Composite crisp paint.js?v=17 bespoke stadium geometry over stitched L18/L17 tiles."""
+    if level == 18:
+        scale = 4.0  # 262K / 65K
+        src_dir = PAINTJS_131K_DIR
+        blur_k, blur_s = (21, 21), 4.0
+    elif level == 17:
+        scale = 2.0  # 131K / 65K
+        src_dir = PAINTJS_65K_DIR
+        blur_k, blur_s = (11, 11), 2.0
+    else:
+        return rgb
+
+    tx0_65 = (tc * TILE_SIZE) / scale
+    ty0_65 = (tr * TILE_SIZE) / scale
+    span_65 = TILE_SIZE / scale
+    tx1_65 = tx0_65 + span_65
+    ty1_65 = ty0_65 + span_65
+
+    pad = 16.0
+    hits = []
+    for st in _BESPOKE_STADIUMS:
+        _name, cx, cy, rx, ry, pylons = st
+        bx0, bx1 = cx - rx - pad, cx + rx + pad
+        by0, by1 = cy - ry - pad, cy + ry + pad
+        for px0, py0, px1, py1 in pylons:
+            bx0, bx1 = min(bx0, px0 - pad), max(bx1, px1 + pad)
+            by0, by1 = min(by0, py0 - pad), max(by1, py1 + pad)
+        if tx1_65 > bx0 and tx0_65 < bx1 and ty1_65 > by0 and ty0_65 < by1:
+            hits.append(st)
+    if not hits:
+        return rgb
+
+    src_path = src_dir / f"{tc // 2}_{tr // 2}.png"
+    if not src_path.exists():
+        return rgb
+    src_full = Image.open(src_path).convert("RGB")
+    ox = (tc % 2) * (TILE_SIZE // 2)
+    oy = (tr % 2) * (TILE_SIZE // 2)
+    src_up = np.asarray(
+        src_full.crop((ox, oy, ox + TILE_SIZE // 2, oy + TILE_SIZE // 2)).resize(
+            (TILE_SIZE, TILE_SIZE), Image.Resampling.LANCZOS
+        ),
+        dtype=np.float32,
+    )
+    blur = cv2.GaussianBlur(src_up, (3, 3), 0.8)
+    src_sharp = np.clip(src_up + 0.35 * (src_up - blur), 0.0, 255.0)
+
+    mask = np.zeros((TILE_SIZE, TILE_SIZE), dtype=np.float32)
+    yy, xx = np.mgrid[0:TILE_SIZE, 0:TILE_SIZE]
+    for _name, cx, cy, rx, ry, pylons in hits:
+        lcx = cx * scale - tc * TILE_SIZE
+        lcy = cy * scale - tr * TILE_SIZE
+        lrx = rx * scale
+        lry = ry * scale
+        inside = (((xx - lcx) / lrx) ** 2 + ((yy - lcy) / lry) ** 2) <= 1.0
+        mask[inside] = 1.0
+        for px0, py0, px1, py1 in pylons:
+            ix0 = max(0, int(math.floor(px0 * scale - tc * TILE_SIZE)))
+            iy0 = max(0, int(math.floor(py0 * scale - tr * TILE_SIZE)))
+            ix1 = min(TILE_SIZE, int(math.ceil(px1 * scale - tc * TILE_SIZE)))
+            iy1 = min(TILE_SIZE, int(math.ceil(py1 * scale - tr * TILE_SIZE)))
+            if ix1 > ix0 and iy1 > iy0:
+                mask[iy0:iy1, ix0:ix1] = 1.0
+
+    if float(mask.max()) <= 0.0:
+        return rgb
+    alpha = np.clip(cv2.GaussianBlur(mask, blur_k, blur_s), 0.0, 1.0)[:, :, None]
+    out = rgb.astype(np.float32) * (1.0 - alpha) + src_sharp * alpha
+    return np.clip(out, 0, 255).astype(np.uint8)
+
+
 def _scan_all_shard_tiles() -> dict[str, list[str]]:
     by_level: dict[str, set[str]] = {str(l): set() for l in range(MIN_LEVEL, MAX_LEVEL + 1)}
     for i in range(SHARDS):
@@ -702,6 +801,7 @@ def publish_batch(
         if res is None:
             continue
         rgb, alpha_u8 = res
+        rgb = _apply_bespoke_stadium_lock(18, tc, tr, rgb)
         _save_webp_tile(_shard_tile_path(18, tc, tr), rgb, alpha_u8, quality=88)
         record_written(18, tc, tr)
         w18 += 1
@@ -742,7 +842,10 @@ def publish_batch(
         arr = np.asarray(out_img)
         if int(arr[:, :, 3].max()) < 6:
             continue
-        _save_webp_tile(_shard_tile_path(17, tc, tr), arr[:, :, :3], arr[:, :, 3], quality=88)
+        rgb_out = arr[:, :, :3]
+        if not has_child:
+            rgb_out = _apply_bespoke_stadium_lock(17, tc, tr, rgb_out)
+        _save_webp_tile(_shard_tile_path(17, tc, tr), rgb_out, arr[:, :, 3], quality=88)
         record_written(17, tc, tr)
         w17 += 1
 
