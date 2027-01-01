@@ -56,7 +56,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-push", action="store_true")
     ap.add_argument("--rebuild-all", action="store_true")
-    ap.add_argument("--out-folder", type=str, default="v4_out", help="Drive subfolder inside PixelAmdavad-Colab")
+    ap.add_argument("--out-folder", type=str, default="v5_out", help="Drive subfolder inside PixelAmdavad-Colab")
     args = ap.parse_args()
 
     root_id = args.folder_id

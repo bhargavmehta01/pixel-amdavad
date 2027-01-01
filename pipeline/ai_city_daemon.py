@@ -332,7 +332,14 @@ def build_p1_priority_windows() -> list[tuple[int, int]]:
             seen.add(w)
             ordered.append(w)
 
-    # 1. Hero landing cluster (~10 windows): exact window for each of the 7 hero landmarks + Atal Bridge span ring
+    # 0. V5 verification hotspot head cluster (first ~24 windows prove every reported fix immediately!)
+    # Sardar Patel Stadium 3x3 (center 69,40), IIM Ahmedabad 3x3 (center 60,49), M.J. Library 3x3 (center 81,43)
+    for cx, cy in ((69, 40), (60, 49), (81, 43)):
+        push((cx, cy))
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (-1, 1), (1, -1), (-1, -1)):
+            push((cx + dx, cy + dy))
+
+    # 1. Hero landing cluster: exact window for each of the 7 hero landmarks + Atal Bridge span ring
     for slug in HERO_SLUGS:
         p = by_slug.get(slug)
         if p:
@@ -445,20 +452,26 @@ def generate_1536_v2(model, inp_1536: np.ndarray, seed: int, prompt: str = PC_PR
 
 
 def _feather_weight(gx: int, gy: int, nx: int, ny: int) -> np.ndarray:
+    """Tight 48px smoothstep ramp centered at the midpoint (104..152 inside the 256px overlap)."""
     wx = np.ones(WIN_OUT, dtype=np.float32)
     wy = np.ones(WIN_OUT, dtype=np.float32)
+    ramp = np.sin(np.linspace(0.0, math.pi / 2, 48)) ** 2
     if gx > 0:
-        wx[:OVERLAP_OUT] = np.sin(np.linspace(0.05, math.pi / 2, OVERLAP_OUT)) ** 2
+        wx[:104] = 0.0
+        wx[104:152] = ramp
     if gx < nx - 1:
-        wx[-OVERLAP_OUT:] = np.sin(np.linspace(math.pi / 2, 0.05, OVERLAP_OUT)) ** 2
+        wx[-104:] = 0.0
+        wx[-152:-104] = ramp[::-1]
     if gy > 0:
-        wy[:OVERLAP_OUT] = np.sin(np.linspace(0.05, math.pi / 2, OVERLAP_OUT)) ** 2
+        wy[:104] = 0.0
+        wy[104:152] = ramp
     if gy < ny - 1:
-        wy[-OVERLAP_OUT:] = np.sin(np.linspace(math.pi / 2, 0.05, OVERLAP_OUT)) ** 2
+        wy[-104:] = 0.0
+        wy[-152:-104] = ramp[::-1]
     return np.outer(wy, wx)
 
 
-def _window_alpha(gx: int, gy: int, win_set: set[tuple[int, int]], nx: int, ny: int, fade: int = 160) -> np.ndarray:
+def _window_alpha(gx: int, gy: int, win_set: set[tuple[int, int]], nx: int, ny: int, fade: int = 96) -> np.ndarray:
     ax = np.ones(WIN_OUT, dtype=np.float32)
     ay = np.ones(WIN_OUT, dtype=np.float32)
     if gx > 0 and (gx - 1, gy) not in win_set:
@@ -559,7 +572,7 @@ def _blend_windows_into_tile(
             lru[ck] = np.asarray(Image.open(p).convert("RGB"), dtype=np.float32)
         w_arr = lru[ck]
         wt = _feather_weight(gx, gy, nx, ny)
-        wa = _window_alpha(gx, gy, win_set, nx, ny, fade=160)
+        wa = _window_alpha(gx, gy, win_set, nx, ny, fade=96)
         sub_rgb = w_arr[iy0 - wy0 : iy1 - wy0, ix0 - wx0 : ix1 - wx0]
         sub_wa = wa[iy0 - wy0 : iy1 - wy0, ix0 - wx0 : ix1 - wx0]
         sub_wt = (wt[iy0 - wy0 : iy1 - wy0, ix0 - wx0 : ix1 - wx0] * np.maximum(sub_wa, 1e-3))[:, :, None]

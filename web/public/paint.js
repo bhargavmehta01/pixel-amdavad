@@ -33,7 +33,7 @@ const greens = [['#246d58','#4f9c4b','#89c452','#c2e276'],['#2e7353','#5da64f','
 const land = {
  farmland:'#d8daa5',orchard:'#b8cf85',park:'#9bd278',garden:'#9fd47e',pitch:'#7dc46d',grass:'#a8d584',wood:'#7ab270',forest:'#74ad68',
  playground:'#b7d47f',meadow:'#a9d28b',recreation_ground:'#b7d484',cemetery:'#9ac07e',scrub:'#aec682',
- aerodrome:'#c2cf98',apron:'#c6c8c3',taxiway:'#8a939c',runway:'#5e6975',parking:'#cbc8c0',
+ aerodrome:'#c2cf98',apron:'#c6c8c3',taxiway:'#8a939c',runway:'#5e6975',parking:'#cbc8c0',stadium:'#7dc46d',
  sand:'#f2dba8',railway:'#c9c0b2',industrial:'#ded9d0',school:'#dfe0cf',university:'#cfe0b2',
  hospital:'#e2e4de',residential:'#e7e1d6',commercial:'#e4e0d8',religious:'#ede0ca',construction:'#dfd2be'
 };
@@ -594,6 +594,7 @@ async function renderTile(level,col,row,exporting=false,plan=false,portrait=0) {
 
   function house([,kind,seed,H,area,flags,p,holes=[]]){
     if(seed===2787014643)return stepwell(p);
+    if(seed===112960878||seed===2010256752)return;
     if(seed===878541260)return shakingMinarets(p);
     if(seed===3859228289)return fridayMosque(p);
     if(seed===3183589299)return hridayKunj(p);
@@ -610,10 +611,13 @@ async function renderTile(level,col,row,exporting=false,plan=false,portrait=0) {
     const modern=museum || campus || terminal || seed===3784392426 || seed===2861909966;
     const old=flags&8, tall=flags&4, heritage=schul || temple || roza || library || flags&1 || jain || palace || crypt || seed===3729848453 || seed===2964731293;
     const hall=seed===3063038838, factory=flags&32, sac=seed===2814565240;
+    const stand=seed===3510905235||seed===1279346753||seed===4112188872||seed===3433152024||seed===3310983715||seed===285240159||seed===4057858220;
+    if(stand)H=Math.min(H,38);
     // Mapped floor counts take priority over a guessed floor-to-floor height.
     const storeys=flags>>>8;
-    const glass=sac || (tall && !hall && (flags&16));
+    const glass=sac || (tall && !hall && !stand && (flags&16));
     const [sun,shade,top]=station?['#f0be88','#b07050','#c0d8df']:
+      stand?['#eceff2','#a5b0ba','#dfe4e9']:
       schul?['#fff0cb','#c39f86','#eed5a1']:
       terminal?['#6a9aa5','#316477','#e6edf1']:
       museum?['#deb787','#a3816f','#e7c297']:
@@ -702,6 +706,12 @@ async function renderTile(level,col,row,exporting=false,plan=false,portrait=0) {
           poly(lit?'#cbb599':'#827468',[a,0,a+l*.47,-H+1,a+l,-H,a+l-2,0,a+l*.56,-H*.36],shade,.6);
           poly(lit?'#fff1d7':'#b6a28c',[a,0,a+2,0,a+l*.58,-H,a+l*.32,-H]);
         }
+      }else if(stand){
+        // Stadium concourse & cantilevered roof cladding (no apartment windows)
+        rect(lit?'#dde2e6':'#9ca7b0',-w,-H,w,H);
+        rect('#2f78a6',-w,-H+1.5,w,3.5);
+        rect('#e5883b',-w,-H+5.0,w,2.0);
+        for(let j=4;j<w-2;j+=9)rect('#6d788266',-j,-H+7,1.4,H-7);
       }else if(factory){
         for(let j=3;j<w-2;j+=6){
           rect('#657e87',-j-2,-H*.77,3.8,H*.24);
@@ -796,12 +806,15 @@ async function renderTile(level,col,row,exporting=false,plan=false,portrait=0) {
     }
     g.restore();
     for(const ring of wells){
-      g.save();poly('#e5c597',ring);g.clip();
+      g.save();
+      if(area<3000)poly('#ddd8ce',ring);
+      else{g.beginPath();path(ring);g.closePath();}
+      g.clip();
       // A vertical wall projects downward from every inner roof edge.
       for(let i=0;i<ring.length-2;i+=2){
         const a=ring[i],b=ring[i+1],c=ring[i+2],d=ring[i+3];
-        poly((c-a)*(d-b)>0?shade:'#ba9171',[a,b,c,d,c,d+H,a,b+H],'#8f694c',.6);
-        line('#f6d49b',1.4,a,b+2,c,d+2);
+        poly((c-a)*(d-b)>0?shade:'#9ea4ab',[a,b,c,d,c,d+H,a,b+H],'#686f76',.6);
+        line('#f0eee8',1.3,a,b+2,c,d+2);
       }
       g.restore();
     }
@@ -986,7 +999,7 @@ async function renderTile(level,col,row,exporting=false,plan=false,portrait=0) {
   });
   for(const [y,k,seed,x,r,,p] of visible){
     if(k==='b'){
-      if(seed===2787014643)continue;
+      if(seed===2787014643||seed===112960878||seed===2010256752)continue;
       const dx=x*.63,dy=-x*.095;
       g.beginPath();path(p.map((v,i)=>v+(i%2?dy:dx)));
       for(let i=0;i<p.length-2;i+=2){
@@ -1173,6 +1186,62 @@ async function renderTile(level,col,row,exporting=false,plan=false,portrait=0) {
       const u=i*25,v=-i*6+4;
       poly('#d2a578',[u-14,v,u,v-7,u+14,v,u,v+7],'#fff0d4',1.3);
       pavilion(u,v-1,i?8:13,'#ffe2b6');
+    }
+    g.restore();
+  }
+  // Bespoke open-air Sardar Patel Stadium (Navrangpura, OSM seed 2010256752).
+  // Exact 65K footprint: outer rx=315, ry=157; inner hole rx=231, ry=115; pitch rx=209, ry=105.
+  if(X+span>30620 && X<31540 && Y+span>17900 && Y<18620){
+    g.save();g.translate(31086,18247);
+    const rx=315, ry=157, hWall=22;
+    // Ground cast shadow
+    oval('#464a5248',18,10,rx+12,ry+7);
+    // Exterior concrete concourse base skirt (zero apartment windows)
+    oval('#c8ccd1',0,0,rx,ry);
+    g.beginPath();g.ellipse(0,0,rx,ry,0,0,Math.PI);
+    g.lineTo(-rx,-hWall);
+    g.ellipse(0,-hWall,rx,ry,0,Math.PI,0,true);
+    g.closePath();
+    g.fillStyle=wash(-rx,0,rx*2,0,'#dfe3e6','#9aa3ab');g.fill();
+    g.strokeStyle='#5c646c';g.lineWidth=1.2;g.stroke();
+    // Radial structural concrete ribs around exterior concourse wall
+    for(let i=0;i<48;i++){
+      const a=i*Math.PI/24;
+      if(Math.sin(a)<0)continue;
+      const ux=Math.cos(a)*rx, uy=Math.sin(a)*ry;
+      line(i%4===0?'#6e7780':'#adb5bd',i%4===0?1.8:1.0,ux,uy,ux,uy-hWall);
+    }
+    // Upper ring terrace / seating bowl tiers (open-air concrete, blue & saffron)
+    const tiers=[[315,157,'#eef0f2'],[296,148,'#d3d8de'],[278,139,'#2f78a6'],[258,129,'#e5883b'],[238,119,'#2b6c94'],[222,111,'#cfd5da']];
+    for(const [tx,ty,tc] of tiers)oval(tc,0,-hWall*0.45,tx,ty);
+    // Lush mowed-stripe green cricket outfield
+    oval('#5ba64c',0,-2,209,105);
+    g.save();g.beginPath();g.ellipse(0,-2,209,105,0,0,2*Math.PI);g.clip();
+    for(let sx=-220;sx<220;sx+=24)rect('#78c25f55',sx,-115,12,230);
+    g.restore();
+    // White boundary rope & dashed 30-yard circle
+    g.beginPath();g.ellipse(0,-2,200,100,0,0,2*Math.PI);g.strokeStyle='#f7f9fa';g.lineWidth=1.5;g.stroke();
+    g.beginPath();g.ellipse(0,-2,115,57.5,0,0,2*Math.PI);
+    g.setLineDash([5,5]);g.strokeStyle='#ffffffcc';g.lineWidth=1.2;g.stroke();g.setLineDash([]);
+    // Central clay cricket pitch & white creases
+    poly('#e3cb94',[-28,-7,28,-7,28,3,-28,3],'#b09260',.7);
+    line(white,1.0,-21,-6.5,-21,2.5);line(white,1.0,21,-6.5,21,2.5);
+    // Radial white canopy steel ribs & cantilevered curved roof rim (full 360°)
+    for(let i=0;i<56;i++){
+      const a=i*Math.PI/28, c=Math.cos(a), sn=Math.sin(a);
+      const a2=(i+1)*Math.PI/28, c2=Math.cos(a2), sn2=Math.sin(a2);
+      poly(i%2?'#f8f9fb':'#e6eaee',[c*316,sn*158-hWall,c2*316,sn2*158-hWall,c2*274,sn2*137-hWall+2,c*274,sn*137-hWall+2],'#98a1aa88',.6);
+      line('#7a848d66',1.0,c*226,sn*113-hWall*0.5,c*314,sn*157-hWall);
+    }
+    // Smooth crisp outer roof rim stroke
+    g.beginPath();g.ellipse(0,-hWall,rx+1,ry+1,0,0,2*Math.PI);g.strokeStyle='#5c656e';g.lineWidth=1.4;g.stroke();
+    // 4 tall corner stadium floodlight pylons
+    for(const [lx,ly] of [[-255,-118],[255,-118],[-255,112],[255,112]]){
+      line('#4b535c',3.2,lx,ly,lx,ly-64);
+      line('#ced4da',1.4,lx-0.7,ly,lx-0.7,ly-64);
+      rect('#2f3740',lx-10,ly-72,20,10);
+      rect('#fffce0',lx-8.5,ly-70.5,17,7);
+      line('#6c757d',0.7,lx-8.5,ly-67,lx+8.5,ly-67);
     }
     g.restore();
   }
