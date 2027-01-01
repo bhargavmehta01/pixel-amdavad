@@ -7,7 +7,7 @@ function atlasSource(layer=false) {
   let painter, serial = 0;
   const capable = window.OffscreenCanvas && window.Worker && window.DecompressionStream;
   function start() {
-    painter = new Worker('/paint.js?v=15');
+    painter = new Worker('/paint.js?v=16');
     painter.onmessage = ({data:{id,image,error}}) => {
       const job = jobs.get(id);
       if (!job) return image?.close();
