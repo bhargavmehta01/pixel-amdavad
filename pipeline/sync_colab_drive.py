@@ -56,7 +56,7 @@ def main():
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-push", action="store_true")
     ap.add_argument("--rebuild-all", action="store_true")
-    ap.add_argument("--out-folder", type=str, default="v5_out", help="Drive subfolder inside PixelAmdavad-Colab")
+    ap.add_argument("--out-folder", type=str, default="v5b_out", help="Drive subfolder inside PixelAmdavad-Colab")
     args = ap.parse_args()
 
     root_id = args.folder_id
@@ -133,6 +133,7 @@ def main():
             if exists_ok and not changed:
                 if prev is None:
                     synced[name] = meta
+                    new_windows[phase].add((gx, gy))
                 continue
             tasks.append((phase, f["id"], gx, gy, dst, name, meta))
 
